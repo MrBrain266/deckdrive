@@ -65,7 +65,17 @@ chmod +x launch.sh
 ./launch.sh --preview
 ```
 
-Use Python 3.10 or newer with wheels available for PySide6 and pygame; Python 3.12 is the tested Windows runtime. The virtual environment lives in your home folder. Do not install into SteamOS's system Python or disable its read-only filesystem for this app. If your existing Deck Python lacks `venv` or a dependency has no compatible wheel, use a user-installed compatible Python runtime and recreate `.venv`; save the exact error for troubleshooting. Initial dependency installation needs internet; driving does not.
+Use Python 3.10 or newer with wheels available for PySide6 and pygame-ce; Python 3.12 is the original tested Windows runtime. pygame-ce supplies the same `import pygame` module used by the app and provides prebuilt packages for newer Python versions. Requirements allow binary packages only, so installation cannot silently fall back to compiling pygame on SteamOS. The virtual environment lives in your home folder. Do not install into SteamOS's system Python or disable its read-only filesystem for this app. If your existing Deck Python lacks `venv` or a dependency has no compatible wheel, save the exact error and `python3 --version` for troubleshooting. Initial dependency installation needs internet; driving does not.
+
+If an older download failed with `No such file or directory: 'gcc'` followed by `No module named 'PySide6'`, run these commands inside your extracted app folder while connected to the internet:
+
+```bash
+.venv/bin/python -m pip uninstall -y pygame
+.venv/bin/python -m pip install --only-binary=:all: "PySide6>=6.8,<7" "pygame-ce>=2.5.7,<3"
+.venv/bin/python -m deckdrive --preview
+```
+
+The PySide6 error follows the incomplete dependency installation. Do not install both pygame and pygame-ce in the same virtual environment. Future updates should use this revised requirements file. See the [pygame-ce release notes](https://github.com/pygame-community/pygame-ce/releases) for supported Python versions. The dependency switch still needs verification on your Deck; the earlier test results used original pygame.
 
 In preview mode:
 
