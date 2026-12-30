@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
     QHBoxLayout, QLabel, QPushButton, QComboBox, QProgressBar, QTabWidget,
     QFormLayout, QDoubleSpinBox, QSpinBox, QCheckBox, QLineEdit, QInputDialog,
     QMessageBox, QScrollArea)
-from .core import Drive, Profiles, Profile, encode_packet
+from .core import Drive, Profiles, Profile, Calibration, MINIMUM_FIELDS, encode_packet
 from .transport import UdpTransport
 from .inputs import Joystick
 from .camera import CameraPane
@@ -35,6 +35,15 @@ QProgressBar::chunk { background: #239b91; }
 """
 
 
+class HoldButton(QPushButton):
+    """Dragging outside releases; dragging back inside cannot restart a test."""
+    def mouseMoveEvent(self, event):
+        if self.isDown() and not self.rect().contains(event.position().toPoint()):
+            self.setDown(False)
+            self.released.emit()
+        event.accept()
+
+
 class Window(QMainWindow):
     def __init__(self, *, preview=False, profile_path=None):
         super().__init__()
@@ -42,6 +51,7 @@ class Window(QMainWindow):
         self.store = Profiles(profile_path)
         self.profile = self.store.profiles[self.store.selected]
         self.drive = Drive(self.profile)
+        self.calibration = Calibration()
         self.transport = None
         self.input = Joystick()
         self.closed = False
@@ -95,6 +105,7 @@ class Window(QMainWindow):
         dash.addLayout(controls)
         self.devices.currentIndexChanged.connect(self.select_device)
         self.make_settings()
+        self.make_calibration()
         self.state = QLabel(self.drive.reason)
         self.state.setObjectName("state")
         self.state.setWordWrap(True)
@@ -145,6 +156,7 @@ class Window(QMainWindow):
         specs = [("speed", "Maximum command", 0, 1, 0.05),
                  ("deadzone", "Stick deadzone", 0.02, 0.4, 0.01),
                  ("ramp_seconds", "Ramp time, neutral to maximum (seconds)", 0, 3, 0.1)]
+        specs += [(name, name.replace("_", " ").title() + " (0–1)", 0, 1, .01) for name in MINIMUM_FIELDS]
         for key, label, lo, hi, step in specs:
             widget = QDoubleSpinBox()
             widget.setRange(lo, hi)
@@ -194,10 +206,129 @@ class Window(QMainWindow):
         scroll.setWidget(page)
         self.tabs.addTab(scroll, "Settings / profiles")
 
+    def make_calibration(self):
+        page = QWidget()
+        box = QVBoxLayout(page)
+        note = QLabel("STARTING-OUTPUT CALIBRATION\n\n"
+            "Lift the wheels clear of the ground and keep the battery disconnect accessible.\n"
+            "Select a controller in Drive, enable live UDP in Settings, then return here.\n"
+            "Keep both sticks centered. Hold to slowly raise ONE motor's command.\n"
+            "Release immediately when it starts spinning, then record that reading.\n"
+            "Positive / negative refer to the packet direction, before motor inversion.\n"
+            "The test rises 5 percentage points per second and never exceeds Maximum command.")
+        note.setWordWrap(True)
+        box.addWidget(note)
+        self.cal_channel = QComboBox()
+        self.cal_channel.addItems(["Left • forward (+)", "Left • reverse (−)",
+                                   "Right • forward (+)", "Right • reverse (−)"])
+        self.cal_channel.currentIndexChanged.connect(lambda _: self.stop("Calibration channel changed — neutral"))
+        box.addWidget(self.cal_channel)
+        self.cal_hold = HoldButton("HOLD TO TEST • release to stop")
+        self.cal_hold.setAutoRepeat(False)
+        self.cal_hold.pressed.connect(self.start_calibration)
+        self.cal_hold.released.connect(self.release_calibration)
+        box.addWidget(self.cal_hold)
+        self.cal_reading = QLabel("Output: 0% • test not running")
+        self.cal_reading.setWordWrap(True)
+        box.addWidget(self.cal_reading)
+        self.cal_record = QPushButton("Record released reading — motor started here")
+        self.cal_record.setEnabled(False)
+        self.cal_record.clicked.connect(self.record_calibration)
+        box.addWidget(self.cal_record)
+        self.cal_values = QLabel()
+        self.cal_values.setWordWrap(True)
+        box.addWidget(self.cal_values)
+        save = QPushButton("Apply and save thresholds to selected profile")
+        save.clicked.connect(self.save_calibration)
+        box.addWidget(save)
+        self.cal_message = QLabel("No test yet. Thresholds are never guessed or applied automatically.")
+        self.cal_message.setWordWrap(True)
+        box.addWidget(self.cal_message)
+        box.addStretch()
+        self.cal_page = self.tabs.addTab(page, "Calibration")
+        self.refresh_calibration_values()
+
+    def refresh_calibration_values(self):
+        if hasattr(self, "cal_values"):
+            self.cal_values.setText("Pending minimums: " + " | ".join(
+                f"{name.replace('_min', '').replace('_', ' ')} {self.fields[name].value() * 100:.0f}%"
+                for name in MINIMUM_FIELDS))
+
+    def start_calibration(self):
+        self.stop("Calibration — normal drive disarmed")
+        try:
+            # Threshold edits can be pending, but all other settings must match.
+            pending = self.read_fields()
+            if any(getattr(pending, k) != getattr(self.profile, k)
+                   for k in pending.__dataclass_fields__ if k not in MINIMUM_FIELDS):
+                raise ValueError("Apply other settings before calibration")
+            axes, stopped, _, _ = self.input.read(self.profile)
+            if (not self.transport or self.preview_only or not self.isActiveWindow()
+                    or self.tabs.currentIndex() != self.cal_page or stopped
+                    or not all(abs(v) <= self.profile.deadzone for v in axes)):
+                raise ValueError("Live UDP, connected controller, centered sticks and released E-stop are required")
+            self.calibration.start(time.monotonic(), self.cal_channel.currentIndex(), self.profile.speed)
+            self.cal_hold.setDown(True)
+            self.cal_channel.setEnabled(False)
+            self.cal_message.setText(self.calibration.reason)
+        except Exception as exc:
+            self.cal_hold.setDown(False)
+            self.cal_message.setText(str(exc))
+
+    def release_calibration(self):
+        if not self.calibration.running:
+            return
+        capture = False
+        try:
+            axes, stopped, _, _ = self.input.read(self.profile)
+            capture = (self.isActiveWindow() and not stopped and self.transport is not None
+                and 0 <= time.monotonic() - self.calibration.last_tick < .2
+                and all(abs(v) <= self.profile.deadzone for v in axes))
+        except Exception:
+            pass
+        self.calibration.stop("Released — neutral", capture=capture)
+        self.drive.stop("Calibration released — neutral")
+        if self.transport:
+            errors = self.transport.neutral()
+            if errors:
+                self.calibration.candidate = None
+                self.cal_message.setText("Neutral send failed — use battery disconnect / onboard watchdog")
+        self.cal_channel.setEnabled(True)
+        self.cal_record.setEnabled(self.calibration.candidate is not None)
+        if self.calibration.candidate:
+            self.cal_message.setText(f"Released at {self.calibration.candidate[1] * 100:.0f}%. "
+                                    "Record only if the motor had just started spinning.")
+        self.update_output()
+
+    def record_calibration(self):
+        candidate = self.calibration.candidate
+        if candidate is None or self.calibration.running:
+            return
+        channel, value = candidate
+        widget = self.fields[MINIMUM_FIELDS[channel]]
+        widget.blockSignals(True)
+        widget.setValue(value)
+        widget.blockSignals(False)
+        self.calibration.candidate = None
+        self.cal_record.setEnabled(False)
+        self.refresh_calibration_values()
+        self.cal_message.setText("Reading staged. Repeat for the other directions, then Apply and save.")
+
+    def save_calibration(self):
+        self.stop("Calibration saved — disarmed")
+        if self.apply_settings():
+            self.store.profiles[self.store.selected] = self.profile
+            if self.persist():
+                self.cal_message.setText(f"Saved to {self.store.selected}. Enable UDP and re-arm in Drive to test.")
+        else:
+            self.cal_message.setText(self.settings_message.text())
+        self.refresh_calibration_values()
+
     def settings_edited(self, *_):
         self.disable_network()
         self.stop("Settings edited — apply before arming")
         self.settings_message.setText("Unsaved changes — click Apply settings")
+        self.refresh_calibration_values()
 
     def read_fields(self):
         data = {}
@@ -240,6 +371,7 @@ class Window(QMainWindow):
             widget.blockSignals(False)
         self.apply_settings()
         self.persist()
+        self.refresh_calibration_values()
 
     def persist(self):
         try:
@@ -294,6 +426,7 @@ class Window(QMainWindow):
             self.settings_message.setText(str(exc))
 
     def disable_network(self):
+        self.cancel_calibration("UDP disabled")
         self.connection.setText("UDP disabled • robot reception unknown")
         if self.transport:
             errors = self.transport.close()
@@ -343,12 +476,20 @@ class Window(QMainWindow):
         self.update_output()
 
     def stop(self, reason):
+        self.cancel_calibration(reason)
         self.drive.stop(reason)
         if self.transport:
             errors = self.transport.neutral()
             if errors:
                 self.drive.reason += " • neutral send failed"
         self.update_output()
+
+    def cancel_calibration(self, reason):
+        self.calibration.stop(reason)
+        if hasattr(self, "cal_hold"):
+            self.cal_hold.setDown(False)
+            self.cal_channel.setEnabled(True)
+            self.cal_record.setEnabled(False)
 
     def application_state(self, state):
         if state != Qt.ApplicationState.ApplicationActive:
@@ -360,6 +501,11 @@ class Window(QMainWindow):
             meter.setFormat(f"{value * 100:+.1f}%" if value else "0% • neutral")
         if hasattr(self, "state"):
             self.state.setText(self.drive.reason)
+        if hasattr(self, "cal_reading"):
+            left, right = self.drive.output
+            self.cal_reading.setText(f"Command: left {left * 100:+.0f}% / right {right * 100:+.0f}% "
+                f"• ceiling {self.profile.speed * 100:.0f}% • "
+                + ("TEST RUNNING" if self.calibration.running else "neutral / test stopped"))
 
     def tick(self):
         if self.closed:
@@ -375,9 +521,21 @@ class Window(QMainWindow):
             self.input_ok = False
             self.raw.setText(str(exc))
         try:
-            self.drive.tick(now, axes, connected=self.input_ok,
-                active=self.isActiveWindow() and self.tabs.currentIndex() == 0,
-                stop_pressed=stop_pressed)
+            if self.calibration.running:
+                safe = (self.input_ok and self.isActiveWindow() and not stop_pressed
+                    and self.tabs.currentIndex() == self.cal_page and self.transport is not None
+                    and all(abs(v) <= self.profile.deadzone for v in axes))
+                self.drive.output = self.calibration.tick(now, held=self.cal_hold.isDown(), safe=safe)
+                self.drive.reason = self.calibration.reason
+                if not self.calibration.running:
+                    self.cal_hold.setDown(False)
+                    self.cal_channel.setEnabled(True)
+                    self.cal_record.setEnabled(self.calibration.candidate is not None)
+                    self.cal_message.setText(self.calibration.reason)
+            else:
+                self.drive.tick(now, axes, connected=self.input_ok,
+                    active=self.isActiveWindow() and self.tabs.currentIndex() == 0,
+                    stop_pressed=stop_pressed)
             if self.transport:
                 self.transport.send(*self.drive.output)
                 self.last_send = now

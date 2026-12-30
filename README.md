@@ -1,4 +1,4 @@
-# DeckDrive — first milestone
+# DeckDrive — v0.2.0
 
 A Steam Deck-first Python/PySide6 dashboard for your existing two-motor ESP32 robot. Linux and Windows launchers are included. Live video is a future module; the camera bay is a placeholder.
 
@@ -8,6 +8,7 @@ A Steam Deck-first Python/PySide6 dashboard for your existing two-motor ESP32 ro
 - Touch-friendly dashboard designed for a 1280 × 800 Steam Deck display.
 - Maximum speed, deadzone, separate motor inversion, acceleration ramp, axis mapping and controller E-stop mapping.
 - Named profiles saved atomically between sessions.
+- Guided hold-to-test calibration with four independent starting-output thresholds.
 - Start disarmed with networking off. Explicitly enable UDP, then center sticks for 0.5 seconds and arm.
 - Latched E-stop on screen, Escape, Space, or a configurable controller button (default index 1).
 - Immediate neutral on E-stop, controller removal, focus loss, page changes, settings changes and normal exit. Centering a stick bypasses smoothing for that motor.
@@ -137,7 +138,37 @@ Before driving, secure the robot with wheels/propellers removed or the drive saf
 
 Because the receiver does not acknowledge packets, brief radio interruption followed by recovery can resume commands while the app remains armed. Use E-stop before intentional network changes. A future protocol version would need receiver acknowledgements, freshness checks and an onboard arm/stop latch to change this behavior.
 
-## Profiles
+## Starting-output calibration
+
+This calibrates the app's starting command, not the ESC firmware. No sensor detects movement: you watch the motor, release the button when it starts, and explicitly record that released reading. The left/right bars show commanded output; Raw axes show stick position.
+
+1. Secure the robot with wheels off the ground and the battery disconnect accessible. Select the controller in Drive and enable live UDP in Settings. Open **Calibration**; normal driving is disarmed.
+2. Select **Left • forward (+)**. Keep both sticks centered and the controller E-stop released. Hold **HOLD TO TEST** using touch or the mouse.
+3. Output rises from zero at 5 percentage points per second on that motor only. The ceiling is your current Maximum command (35% by default); it is never increased automatically. Release immediately when the motor starts. Release sends neutral. Dragging off the button also stops; dragging back does not restart it.
+4. Click **Record released reading — motor started here** only if the motor just started. Repeat for left reverse, right forward and right reverse. Readings are staged until you save them.
+5. Click **Apply and save thresholds to selected profile**. This disables UDP and saves the four values. Re-enable UDP in Settings, then return to Drive and re-arm to test normal stick response.
+
+The existing two-decimal protocol has 1-percentage-point resolution, so a reported 17.5% threshold should be checked at the actually transmitted 17% or 18% command. Calibration records transmitted command values, not an artificial extra precision. Forward/reverse labels mean positive/negative UDP commands; motor inversion is applied before choosing the corresponding minimum in normal driving.
+
+During a test, E-stop, controller loss, stick movement, losing focus, leaving the calibration page, network faults, or a control-loop delay stop the test. Tests also stop after 20 seconds. An interrupted test discards its reading and does not resume automatically. Preview cannot run a motor calibration. Your existing onboard timeout remains responsible for lost packets or a frozen app.
+
+After calibration, moving beyond the stick deadzone jumps to that direction's starting minimum, then ramps toward the requested output. This can make starts more abrupt; it does not provide lower-speed motor control below the physical starting threshold. Centering, E-stop and reversal still pass immediately through zero. A 32% minimum with a 35% maximum leaves only a narrow forward adjustment range. Do not raise the maximum automatically to compensate.
+
+All four minimums default to zero, so old profiles load with their previous behavior. Edit the four minimum fields in Settings to adjust or clear them; values use 0–1 (for example, 0.32 = 32%). A minimum cannot exceed Maximum command. Apply and save settings after manual changes.
+
+### Updating an existing ZIP installation
+
+Close DeckDrive. Download a fresh ZIP from the private repository and extract it into a temporary folder. Copy its `deckdrive` package folder over the existing app's `deckdrive` package folder (replace matching files), along with `requirements.txt`, `README.md` and `tests`. Keep your existing `.venv` folder. From your existing application folder, run:
+
+```bash
+.venv/bin/python -m pip uninstall -y pygame
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m deckdrive
+```
+
+The new window has a **Calibration** tab. Existing profiles live outside the application folder and remain available. If you originally cloned with Git instead of downloading a ZIP, use `git pull --ff-only` with the app closed, then run the commands above.
+
+## Profile storage
 
 - Linux / Deck: `${XDG_CONFIG_HOME:-~/.config}/DeckDrive/profiles.json`
 - Windows: `%APPDATA%\DeckDrive\profiles.json`

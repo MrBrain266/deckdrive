@@ -20,6 +20,10 @@ class Profile:
     left_axis: int = 1
     right_axis: int = 3
     stop_button: int = 1
+    left_forward_min: float = 0.0
+    left_reverse_min: float = 0.0
+    right_forward_min: float = 0.0
+    right_reverse_min: float = 0.0
 
     def validate(self):
         ip = ipaddress.IPv4Address(self.host)
@@ -39,7 +43,14 @@ class Profile:
                 raise ValueError(f"Invalid {name}")
         if type(self.invert_left) is not bool or type(self.invert_right) is not bool:
             raise ValueError("Inversion must be true or false")
+        for name in MINIMUM_FIELDS:
+            value = getattr(self, name)
+            if type(value) not in (float, int) or not math.isfinite(value) or not 0 <= value <= self.speed:
+                raise ValueError(f"{name} must be between zero and Maximum command")
         return self
+
+
+MINIMUM_FIELDS = ("left_forward_min", "left_reverse_min", "right_forward_min", "right_reverse_min")
 
 
 def encode_packet(left, right):
@@ -96,11 +107,12 @@ class Drive:
         if not self.armed:
             return (0.0, 0.0)
         result = []
-        for raw, invert, previous in zip(axes, (p.invert_left, p.invert_right), self.output):
+        for side, raw, invert, previous in zip(("left", "right"), axes, (p.invert_left, p.invert_right), self.output):
             # pygame stick-up is normally negative. Motor inversion is additional.
             raw = max(-1.0, min(1.0, -raw)) * (-1 if invert else 1)
+            minimum = getattr(p, f"{side}_{'forward' if raw > 0 else 'reverse'}_min")
             target = 0.0 if abs(raw) <= p.deadzone else math.copysign(
-                (abs(raw) - p.deadzone) / (1 - p.deadzone) * p.speed, raw)
+                minimum + (abs(raw) - p.deadzone) / (1 - p.deadzone) * (p.speed - minimum), raw)
             # Neutral bypasses smoothing; reversal passes through neutral for one tick.
             if target == 0 or target * previous < 0:
                 result.append(0.0)
@@ -108,7 +120,61 @@ class Drive:
                 result.append(target)
             else:
                 delta = min(dt, 0.05) * p.speed / p.ramp_seconds
+                # Deliberately cross the calibrated starting band on leaving neutral.
+                if previous == 0 and minimum:
+                    previous = math.copysign(minimum, target)
                 result.append(previous + max(-delta, min(delta, target - previous)))
+        self.output = tuple(result)
+        return self.output
+
+
+class Calibration:
+    """One output at a time, unshaped commands, hold-to-run and latched faults."""
+    def __init__(self):
+        self.running = False
+        self.output = (0.0, 0.0)
+        self.candidate = None
+        self.last_tick = None
+        self.started = None
+        self.level = 0.0
+        self.reason = "Select a motor and direction, then hold the test button"
+
+    def start(self, now, channel, ceiling):
+        if channel not in range(4) or not math.isfinite(ceiling) or not 0 < ceiling <= 1:
+            raise ValueError("Invalid calibration channel or ceiling")
+        self.channel = channel
+        self.ceiling = ceiling
+        self.running = True
+        self.output = (0.0, 0.0)
+        self.candidate = None
+        self.level = 0.0
+        self.last_tick = self.started = now
+        self.reason = "Testing — release as soon as the motor begins spinning"
+
+    def stop(self, reason, *, capture=False):
+        self.candidate = (self.channel, abs(self.output[self.channel // 2])) if (
+            capture and self.running and any(self.output)) else None
+        self.running = False
+        self.output = (0.0, 0.0)
+        self.reason = reason
+        return self.output
+
+    def tick(self, now, *, held, safe):
+        if not self.running:
+            return (0.0, 0.0)
+        dt = now - self.last_tick
+        self.last_tick = now
+        if not safe or not 0 <= dt < 0.2:
+            return self.stop("Test interrupted — neutral; release and start again")
+        if not held:
+            return self.stop("Released — neutral", capture=True)
+        if now - self.started >= 20:
+            return self.stop("20-second test limit — neutral")
+        self.level = min(self.ceiling, self.level + min(dt, .05) * .05)
+        # Record exactly what the two-decimal legacy packet can transmit.
+        value = min(math.floor(self.ceiling * 100 + 1e-8) / 100, float(f"{self.level:.2f}"))
+        result = [0.0, 0.0]
+        result[self.channel // 2] = value * (1 if self.channel % 2 == 0 else -1)
         self.output = tuple(result)
         return self.output
 

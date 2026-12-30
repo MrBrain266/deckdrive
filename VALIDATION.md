@@ -1,4 +1,8 @@
-# Validation — milestone 0.1.0
+# Validation — v0.2.0
+
+Calibration update: **41 automated checks pass** on the existing Windows Python 3.12 / PySide6 6.12.1 / pygame 2.6.1 test environment. New coverage includes four independent minimums, inversion, old-profile defaults, maximum limits, centered neutral, reversal, one-channel calibration, wire-resolution readings, hold release, drag-out without reentry restart, E-stop, focus/controller/stick/timing interruption, 20-second test cutoff, preview lockout and saving thresholds. The actual Calibration tab was rendered and inspected at 1280 × 800. No live motor tests were performed here. pygame-ce and Steam Deck-specific behavior still require hardware verification.
+
+## Original milestone checks
 
 Executed on the available Windows host using Python 3.12, PySide6 6.12.1 and pygame 2.6.1.
 
