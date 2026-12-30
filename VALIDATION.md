@@ -1,4 +1,4 @@
-# Validation — v0.4.1
+# Validation — v0.4.2
 
 Executed on Windows with Python 3.12.16, PySide6 6.12.1 and **pygame-ce 2.5.9**. Original pygame was removed before testing. No commands were sent to a physical robot.
 
@@ -37,3 +37,5 @@ The wiring and input-learning dialogs were rendered and inspected. The input-map
 ## Guided calibration presentation
 
 Manual/full layouts inspected at 1280×800. Direction progress and manual selection are covered by a GUI test; existing hold/release, retest, timeout and fault tests pass. The animated touch cue uses the existing GUI refresh and sends no commands itself. No new hardware verification.
+
+First-time guidance and simplified calibration labels: all 70 existing tests pass. Drive and both calibration modes rendered at 1280×800; redundant spin-box arrows removed. Control behavior unchanged.

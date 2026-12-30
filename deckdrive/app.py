@@ -9,7 +9,7 @@ from PySide6.QtGui import QKeySequence, QShortcut, QIcon, QPixmap
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
     QHBoxLayout, QLabel, QPushButton, QComboBox, QProgressBar, QTabWidget,
     QFormLayout, QDoubleSpinBox, QSpinBox, QCheckBox, QLineEdit, QInputDialog,
-    QMessageBox, QScrollArea)
+    QMessageBox, QScrollArea, QAbstractSpinBox)
 from .core import Drive, Profiles, Profile, Calibration, MINIMUM_FIELDS, encode_packet, usable_output
 from .transport import UdpTransport
 from .inputs import Joystick
@@ -65,6 +65,9 @@ class Window(QMainWindow):
         self.profile_badge.setMaximumWidth(350)
         header.addWidget(self.profile_badge)
         header.addStretch()
+        help_button = QPushButton("Getting started")
+        help_button.clicked.connect(self.show_getting_started)
+        header.addWidget(help_button)
         self.arm_badge = QLabel("DISARMED")
         self.arm_badge.setObjectName("badge")
         header.addWidget(self.arm_badge)
@@ -76,6 +79,8 @@ class Window(QMainWindow):
         dashboard = QWidget()
         dash = QVBoxLayout(dashboard)
         self.tabs.addTab(dashboard, "Drive")
+        dash.addWidget(label("New here? Select a controller below, then check its inputs in Controls.\n"
+            "Robot holds motor settings; Calibration helps find when they begin turning. Start in preview before driving."))
         self.camera = CameraPane()
         dash.addWidget(self.camera, 1)
         self.connection = QLabel("Robot reception: unknown • legacy UDP has no acknowledgement")
@@ -151,6 +156,17 @@ class Window(QMainWindow):
         if self.store.warning:
             QTimer.singleShot(0, lambda: QMessageBox.warning(self, "Profile file", self.store.warning))
 
+    def show_getting_started(self):
+        self.stop("Getting started — disarmed")
+        QMessageBox.information(self, "Welcome to DeckDrive",
+            "DeckDrive sends your controller inputs to your robot. It cannot measure motor motion.\n\n"
+            "1. DRIVE: select your controller. In preview, no commands reach the robot.\n"
+            "2. CONTROLS: check stick directions and the E-stop button. ROBOT: name your motors and set limits.\n"
+            "3. SETUP: save a profile. For live use, join the robot Wi-Fi and enable live UDP here. Sending does not confirm reception.\n"
+            "4. CALIBRATION: with the robot secured, find and test the smallest command that starts each direction.\n"
+            "5. DRIVE: center the sticks, then arm when ready. E-stop commands neutral and requires re-arming.\n\n"
+            "Keep a physical power disconnect accessible. Opening help disarms; close it before returning to driving.")
+
     def open_wiring(self):
         self.disable_network()
         self.stop("Wiring editor — live UDP disabled")
@@ -173,17 +189,18 @@ class Window(QMainWindow):
         box = QVBoxLayout(page)
         box.setSpacing(7)
         header = QHBoxLayout()
-        header.addWidget(label("Starting-output calibration", "section"))
+        header.addWidget(label("Find when your motors start", "section"))
         box.addLayout(header)
+        box.addWidget(label("Find the smallest command that starts movement. Hold to find it, release to stop, then test and save."))
         note = QLabel("Wheels clear • disconnect accessible • controller selected • UDP enabled • sticks centered.\n"
             "All motors on this drive channel move together. Observe motion yourself; release to stop.")
         note.setWordWrap(True)
 
         self.cal_mode = QComboBox()
-        self.cal_mode.addItems(["Manual • one motor / direction", "Full calibration • all four directions"])
+        self.cal_mode.addItems(["Manual • adjust one direction", "Full setup • all four directions"])
         header.addWidget(self.cal_mode)
         self.cal_step = QLabel()
-        box.addWidget(self.cal_step)
+        self.cal_step.hide()
         self.cal_progress = QProgressBar()
         self.cal_progress.setRange(0, 4)
         self.cal_progress.setFormat("%v / 4 directions accepted")
@@ -196,7 +213,7 @@ class Window(QMainWindow):
         box.addWidget(self.cal_channel)
         panels = QHBoxLayout()
         find_card, find_box = card("1  Find the starting point")
-        review_card, review_box = card("2  Review & test")
+        review_card, review_box = card("2  Check your value")
         for panel_layout in (find_box, review_box):
             panel_layout.setContentsMargins(12, 10, 12, 10)
             panel_layout.setSpacing(7)
@@ -221,12 +238,13 @@ class Window(QMainWindow):
         find_box.addWidget(label("Finding: up to 20 seconds • Maximum command still applies."))
         find_box.addStretch()
         row = QHBoxLayout()
-        review_box.addWidget(label("Review command • 0.32 = 32% output"))
+        review_box.addWidget(label("Starting value • 0.32 means a 32% command"))
         self.cal_minus = QPushButton("− 0.01")
         self.cal_value = QDoubleSpinBox()
         self.cal_value.setObjectName("calibrationValue")
         self.cal_value.setStyleSheet("font-size: 38px; font-weight: bold; color: #57e3ce;")
         self.cal_value.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.cal_value.setButtonSymbols(QAbstractSpinBox.ButtonSymbols.NoButtons)
         self.cal_value.setDecimals(2)
         self.cal_value.setRange(0, self.profile.speed)
         self.cal_value.setSingleStep(.01)
@@ -243,15 +261,15 @@ class Window(QMainWindow):
         self.cal_test.released.connect(self.release_calibration)
         self.cal_test.setMinimumHeight(52)
         review_box.addWidget(self.cal_test)
-        review_box.addWidget(label("Release to stop • 5-second limit. Adjusting a value never starts a motor."))
-        self.cal_record = QPushButton("Accept value for this direction")
+        review_box.addWidget(label("Hold to retest. Release to stop (5s max). Adjust with − / +."))
+        self.cal_record = QPushButton("Use this value")
         self.cal_record.clicked.connect(self.record_calibration)
         self.cal_record.setObjectName("primary")
         review_box.addWidget(self.cal_record)
         self.cal_values = QLabel()
         self.cal_values.setWordWrap(True)
 
-        self.cal_save = QPushButton("Save accepted values to profile")
+        self.cal_save = QPushButton("3  Save calibration")
         self.cal_save.clicked.connect(self.save_calibration)
 
         self.cal_message = QLabel("Find a starting value or enter one manually, then hold to test it.")
@@ -289,8 +307,8 @@ class Window(QMainWindow):
         self.cal_test.setEnabled((not running and self.cal_value.value() > 0) or
                                  (running and self.calibration.fixed_value is not None))
         self.cal_record.setEnabled(not running and self.calibration.candidate is not None)
-        self.cal_record.setText("Accept & next direction →" if full and channel < 3 else
-                                "Accept final direction" if full else "Accept value for this direction")
+        self.cal_record.setText("Use value & next direction →" if full and channel < 3 else
+                                "Use final value" if full else "Use this value")
         self.cal_save.setEnabled(not running and (not full or len(self.cal_completed) == 4))
         self.cal_step.setText(f"Step {channel + 1} of 4 • {len(self.cal_completed)} accepted" if full else
                              "Manual calibration • other minimums stay unchanged")
@@ -310,7 +328,7 @@ class Window(QMainWindow):
         self.cal_value.setRange(0, self.profile.speed)
         self.cal_value.setValue(self.fields[MINIMUM_FIELDS[self.cal_channel.currentIndex()]].value())
         self.cal_value.blockSignals(False)
-        self.cal_message.setText("Find a starting value or adjust the saved value, then hold to test. Positive / negative are packet directions.")
+        self.cal_message.setText("Start with Hold to find start. Release when you see movement; the captured value appears in the box.")
         self.calibration_controls()
 
     def review_changed(self, *_):
@@ -324,7 +342,7 @@ class Window(QMainWindow):
 
     def refresh_calibration_values(self):
         if hasattr(self, "cal_values"):
-            self.cal_values.setText("Pending minimums: " + " | ".join(
+            self.cal_values.setText("Values to save: " + " | ".join(
                 f"{name.replace('_min', '').replace('_', ' ')} {self.fields[name].value() * 100:.0f}%"
                 for name in MINIMUM_FIELDS))
 

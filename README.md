@@ -1,4 +1,4 @@
-# DeckDrive — v0.4.1
+# DeckDrive — v0.4.2
 
 A Steam Deck-first Python/PySide6 dashboard for your existing two-motor ESP32 robot. Linux and Windows launchers are included. Live video is a future module; the camera bay is a placeholder.
 
@@ -175,8 +175,8 @@ The Drive bars use a **usable-drive scale**: the saved minimum for that motor/di
 3. Keep sticks centered and E-stop released. Hold **HOLD TO FIND START**. Only the selected drive channel ramps (all motors assigned to it move together), at 5 percentage points per second, up to Maximum command. Release when it starts spinning. Releasing or dragging outside commands neutral; dragging back cannot restart.
 4. The **Review command** field shows the captured value. Use **− 0.01 / + 0.01**, or enter a value, to adjust it. These are packet units: 0.01 is one percentage point. Editing never runs a motor.
 5. Hold **HOLD TO TEST REVIEW VALUE** to send that exact value, then release to stop. Retests stop automatically after five seconds. Adjust and repeat as needed. You must observe whether the motor starts; the app does not measure motion or certify a result.
-6. Click **Accept & next direction** in full mode, or **Accept value for this direction** in manual mode. The next step starts stopped and requires a new hold. On the last full step, click **Accept final direction**. Full mode enables saving only after all four are accepted.
-7. Click **Save accepted values to profile**. This disables UDP and persists accepted values. Re-enable UDP, return to Drive, center sticks and re-arm to check normal response.
+6. Click **Use value & next direction** in full mode, or **Use this value** in manual mode. The next step starts stopped and requires a new hold. On the last full step, click **Use final value**. Full mode enables saving only after all four are accepted.
+7. Click **3  Save calibration**. This disables UDP and persists accepted values. Re-enable UDP, return to Drive, center sticks and re-arm to check normal response.
 
 Manual mode changes only the selected direction when accepted. Previous accepted changes remain staged until saved or a profile is reloaded. Switching calibration mode resets sequence progress, but does not discard already staged minimums. Reload your saved profile to discard staged changes. For an unchanged saved value, hold to retest before accepting it. You can also clear a minimum to zero on its motor card in Robot. Finding and retesting are unavailable in preview.
 
@@ -250,3 +250,7 @@ Dependency guidance follows the [Qt for Python virtual environment instructions]
 ## Guided calibration layout
 
 Calibration groups Find and Review & test into two cards. A large review value sits beside ±0.01 adjustments. Full mode shows the current direction and accepted-direction progress; Manual exposes a direction selector. The touch cue pulses only while a test runs and stops on release. It represents commanded activity, not detected motor motion. Timing, limits, release behavior and the receiver protocol are unchanged. See [full calibration](calibration-full.png).
+
+## First-time guidance
+
+The Drive page explains where to begin. Getting started is available from every page and explains controller selection, preview, setup and calibration; opening it disarms. Calibration explains its purpose and the find → test → save sequence in plain language. The value field has no built-in step arrows: use the separate − / + buttons or type a value.
