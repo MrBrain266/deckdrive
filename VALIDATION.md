@@ -2,6 +2,8 @@
 
 Executed on the available Windows host using Python 3.12, PySide6 6.12.1 and pygame 2.6.1.
 
+Installation follow-up: requirements now use pygame-ce and binary-only packages after the user's Steam Deck attempted a pygame source build and failed because gcc was unavailable. The results below predate that dependency switch. A new pygame-ce test installation was blocked by this environment's network restrictions; its runtime and physical controller behavior remain pending verification. The app's Python imports and robot protocol are unchanged.
+
 ## Passed
 
 - **27 automated tests**: exact two-decimal UDP bytes, range/nonfinite rejection, stick signs, speed limit, deadzone, motor inversion, ramp, immediate neutral, reversal through neutral, centered arming dwell, stale-input rejection, E-stop/controller/focus/timing faults, profile validation and round trip, preservation after failed writes, neutral bursts, shutdown, network faults, profile/settings changes, preview isolation and explicit re-arming.
