@@ -16,24 +16,8 @@ from .inputs import Joystick
 from .camera import CameraPane
 from .presets import PRESETS, make_preset
 
-STYLE = """
-QWidget { background: #101923; color: #e6eef5; font-size: 15px; }
-QLabel#title { font-size: 26px; font-weight: bold; color: #66d9d0; }
-QLabel#state { font-size: 19px; font-weight: bold; padding: 8px; }
-QPushButton { background: #243c4d; border: 1px solid #486273; border-radius: 7px;
-              padding: 10px 16px; min-height: 24px; }
-QPushButton:hover { background: #33556b; }
-QPushButton:disabled { color: #73818c; background: #1a2732; }
-QPushButton#stop { background: #a62c39; font-size: 21px; font-weight: bold; }
-QPushButton#arm { background: #17685f; font-size: 18px; }
-QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox { background: #213242; padding: 6px; }
-QTabBar::tab { padding: 10px 24px; background: #213242; }
-QTabBar::tab:selected { background: #38566a; }
-QFrame#camera { background: #080f17; border: 1px solid #2f4b60; border-radius: 10px; }
-QFrame#camera QLabel { background: transparent; }
-QProgressBar { border: 1px solid #38566a; min-height: 26px; text-align: center; }
-QProgressBar::chunk { background: #239b91; }
-"""
+from .presentation import STYLE, build_settings, refresh_names
+
 
 
 class HoldButton(QPushButton):
@@ -61,7 +45,7 @@ class Window(QMainWindow):
         self.setWindowTitle("DeckDrive • Robot control")
         logo_path = str(Path(__file__).parent / "assets" / "deckdrive-logo.png")
         self.setWindowIcon(QIcon(logo_path))
-        self.resize(1180, 740)
+        self.resize(1280, 800)
         root = QWidget()
         self.setCentralWidget(root)
         layout = QVBoxLayout(root)
@@ -72,7 +56,14 @@ class Window(QMainWindow):
         title = QLabel("DeckDrive")
         title.setObjectName("title")
         header.addWidget(title)
+        self.profile_badge = QLabel(self.store.selected)
+        self.profile_badge.setObjectName("muted")
+        self.profile_badge.setMaximumWidth(350)
+        header.addWidget(self.profile_badge)
         header.addStretch()
+        self.arm_badge = QLabel("DISARMED")
+        self.arm_badge.setObjectName("badge")
+        header.addWidget(self.arm_badge)
         self.mode = QLabel("PREVIEW • network off")
         header.addWidget(self.mode)
         layout.addLayout(header)
@@ -125,6 +116,7 @@ class Window(QMainWindow):
         self.devices.currentIndexChanged.connect(self.select_device)
         self.make_settings()
         self.make_calibration()
+        layout.addWidget(self.settings_message)
         self.state = QLabel(self.drive.reason)
         self.state.setObjectName("state")
         self.state.setWordWrap(True)
@@ -156,86 +148,7 @@ class Window(QMainWindow):
             QTimer.singleShot(0, lambda: QMessageBox.warning(self, "Profile file", self.store.warning))
 
     def make_settings(self):
-        scroll = QScrollArea()
-        scroll.setWidgetResizable(True)
-        page = QWidget()
-        form = QFormLayout(page)
-        self.profile_names = QComboBox()
-        self.profile_names.addItems(self.store.profiles)
-        self.profile_names.setCurrentText(self.store.selected)
-        form.addRow("Saved profile", self.profile_names)
-        buttons = QHBoxLayout()
-        load = QPushButton("Load profile")
-        load.clicked.connect(self.load_profile)
-        save = QPushButton("Save as…")
-        save.clicked.connect(self.save_profile)
-        buttons.addWidget(load)
-        buttons.addWidget(save)
-        form.addRow(buttons)
-        self.preset_names = QComboBox()
-        self.preset_names.addItems([p.name for p in PRESETS])
-        form.addRow("Starter preset", self.preset_names)
-        self.preset_description = QLabel(PRESETS[0].description)
-        self.preset_description.setWordWrap(True)
-        self.preset_names.currentIndexChanged.connect(lambda i: self.preset_description.setText(PRESETS[i].description))
-        form.addRow(self.preset_description)
-        preset_button = QPushButton("Create new profile from preset")
-        preset_button.clicked.connect(self.create_preset)
-        form.addRow(preset_button)
-        self.fields = {}
-        specs = [("speed", "Maximum command", 0, 1, 0.05),
-                 ("deadzone", "Stick deadzone", 0.02, 0.4, 0.01),
-                 ("ramp_seconds", "Ramp time, neutral to maximum (seconds)", 0, 3, 0.1)]
-        specs += [(name, name.replace("_", " ").title() + " (0–1)", 0, 1, .01) for name in MINIMUM_FIELDS]
-        for key, label, lo, hi, step in specs:
-            widget = QDoubleSpinBox()
-            widget.setRange(lo, hi)
-            widget.setSingleStep(step)
-            widget.setDecimals(2)
-            widget.setValue(getattr(self.profile, key))
-            widget.valueChanged.connect(self.settings_edited)
-            self.fields[key] = widget
-            form.addRow(label, widget)
-        for key, label, hi in (("left_axis", "Left Y axis index", 31),
-                               ("right_axis", "Right Y axis index", 31),
-                               ("stop_button", "Controller E-stop button index", 63),
-                               ("port", "Robot UDP port", 65535)):
-            widget = QSpinBox()
-            widget.setRange(1 if key == "port" else 0, hi)
-            widget.setValue(getattr(self.profile, key))
-            widget.valueChanged.connect(self.settings_edited)
-            self.fields[key] = widget
-            form.addRow(label, widget)
-        for key, label in (("invert_left", "Invert left motor"), ("invert_right", "Invert right motor")):
-            widget = QCheckBox(label)
-            widget.setChecked(getattr(self.profile, key))
-            widget.toggled.connect(self.settings_edited)
-            self.fields[key] = widget
-            form.addRow(widget)
-        for key, label in (("left_label", "Output 1 role / name"), ("right_label", "Output 2 role / name"),
-                           ("host", "Robot IPv4 address")):
-            widget = QLineEdit(getattr(self.profile, key))
-            widget.textEdited.connect(self.settings_edited)
-            self.fields[key] = widget
-            form.addRow(label, widget)
-        note = QLabel("Existing protocol: left,right • two decimal places • 20 Hz • no firmware change.\n"
-                      "Values are signed −1 to +1; neutral is 0.00,0.00.\n"
-                      "Stick up is negated by default. Axis/button indices vary with Steam Input.\n"
-                      "Use preview to check all axes and the controller E-stop before live operation.")
-        note.setWordWrap(True)
-        form.addRow(note)
-        apply = QPushButton("Apply settings (disarms)")
-        apply.clicked.connect(self.apply_settings)
-        form.addRow(apply)
-        self.network_button = QPushButton("Enable live UDP (neutral only until armed)")
-        self.network_button.setEnabled(not self.preview_only)
-        self.network_button.clicked.connect(self.toggle_network)
-        form.addRow(self.network_button)
-        self.settings_message = QLabel("Settings changes require Apply. The onboard 300 ms watchdog remains in your ESP32 firmware.")
-        self.settings_message.setWordWrap(True)
-        form.addRow(self.settings_message)
-        scroll.setWidget(page)
-        self.tabs.addTab(scroll, "Settings / profiles")
+        build_settings(self)
 
     def make_calibration(self):
         scroll = QScrollArea()
@@ -244,7 +157,7 @@ class Window(QMainWindow):
         box = QVBoxLayout(page)
         note = QLabel("Find the starting command • review • hold to test • accept\n"
             "Keep wheels clear and the battery disconnect accessible. Select a controller in Drive, "
-            "enable UDP in Settings, then keep both sticks centered. Watch for movement; there is no motion sensor.")
+            "enable UDP in Setup, then keep both sticks centered. Watch for movement; there is no motion sensor.")
         note.setWordWrap(True)
         box.addWidget(note)
         self.cal_mode = QComboBox()
@@ -438,7 +351,7 @@ class Window(QMainWindow):
         if self.apply_settings():
             self.store.profiles[self.store.selected] = self.profile
             if self.persist():
-                self.cal_message.setText(f"Saved to {self.store.selected}. Enable UDP and re-arm in Drive to test.")
+                self.cal_message.setText(f"Saved to {self.store.selected}. Enable UDP in Setup and re-arm in Drive to test.")
         else:
             self.cal_message.setText(self.settings_message.text())
         self.refresh_calibration_values()
@@ -472,8 +385,7 @@ class Window(QMainWindow):
             self.cal_value.blockSignals(True)
             self.cal_value.setMaximum(self.profile.speed)
             self.cal_value.blockSignals(False)
-            sample = encode_packet(0.25, -0.5)
-            self.settings_message.setText(f"Applied. Example bytes: {sample!r}. Save as to persist.")
+            self.settings_message.setText(f"Applied. Use Save as… in Setup to keep this profile.")
             return True
         except (ValueError, UnicodeError) as exc:
             self.settings_message.setText(str(exc))
@@ -500,6 +412,7 @@ class Window(QMainWindow):
         self.refresh_calibration_values()
 
     def update_motor_names(self):
+        refresh_names(self)
         for i, side in enumerate(("left", "right")):
             name = getattr(self.profile, side + "_label")
             self.motor_titles[i].setText(name)
@@ -556,6 +469,7 @@ class Window(QMainWindow):
             self.profile_names.addItems(self.store.profiles)
             self.profile_names.setCurrentText(name)
             self.settings_message.setText(f"Saved {name}")
+            refresh_names(self)
 
     def toggle_network(self):
         if self.preview_only:
@@ -659,6 +573,8 @@ class Window(QMainWindow):
             label.setText(f"Actual command: {value * 100:+.2f}%" if value else "Actual command: 0.00% • neutral")
         if hasattr(self, "state"):
             self.state.setText(self.drive.reason)
+        if hasattr(self, "arm_badge"):
+            self.arm_badge.setText("CALIBRATING" if self.calibration.running else "ARMED" if self.drive.armed else "DISARMED")
         if hasattr(self, "cal_reading"):
             left, right = self.drive.output
             self.cal_reading.setText(f"Command: left {left * 100:+.0f}% / right {right * 100:+.0f}% "
@@ -678,6 +594,7 @@ class Window(QMainWindow):
             axes, stop_pressed = (0.0, 0.0), False
             self.input_ok = False
             self.raw.setText(str(exc))
+        self.control_raw.setText(self.raw.text())
         try:
             if self.calibration.running:
                 safe = (self.input_ok and self.isActiveWindow() and not stop_pressed

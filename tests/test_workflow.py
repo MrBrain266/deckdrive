@@ -170,3 +170,31 @@ class WorkflowGuiTests(unittest.TestCase):
         w.fields['deadzone'].setValue(.16)
         self.assertEqual(w.cal_completed, set())
         self.assertFalse(w.cal_save.isEnabled())
+
+    def test_each_configuration_page_stops_drive(self):
+        w = self.window
+        w.toggle_network()
+        tx = w.transport
+        for page in (w.robot_page, w.controls_page, w.profiles_page, w.cal_page):
+            w.tabs.setCurrentIndex(0)
+            w.drive.armed = True
+            w.drive.output = (.3, -.3)
+            w.tabs.setCurrentIndex(page)
+            self.assertFalse(w.drive.armed)
+            self.assertEqual(w.drive.output, (0, 0))
+            self.assertEqual(tx.sent[-1], (0, 0))
+
+    def test_motor_card_opens_correct_manual_calibration(self):
+        from PySide6.QtWidgets import QPushButton
+        w = self.window
+        w.tabs.setCurrentIndex(w.robot_page)
+        w.motor_cards[1].click()
+        self.assertEqual(w.motor_editor.currentIndex(), 1)
+        panel = w.motor_editor.currentWidget()
+        button = next(b for b in panel.findChildren(QPushButton) if b.text() == 'Calibrate this motor')
+        button.click()
+        self.assertEqual(w.tabs.currentIndex(), w.cal_page)
+        self.assertEqual(w.cal_channel.currentIndex(), 2)
+        self.assertEqual(w.cal_mode.currentIndex(), 0)
+        self.assertFalse(w.calibration.running)
+        self.assertFalse(w.drive.armed)

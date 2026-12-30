@@ -1,4 +1,4 @@
-# DeckDrive — v0.3.0
+# DeckDrive — v0.3.1
 
 A Steam Deck-first Python/PySide6 dashboard for your existing two-motor ESP32 robot. Linux and Windows launchers are included. Live video is a future module; the camera bay is a placeholder.
 
@@ -17,6 +17,24 @@ A Steam Deck-first Python/PySide6 dashboard for your existing two-motor ESP32 ro
 - Latched E-stop on screen, Escape, Space, or a configurable controller button (default index 1).
 - Immediate neutral on E-stop, controller removal, focus loss, page changes, settings changes and normal exit. Centering a stick bypasses smoothing for that motor.
 - A control-loop delay of 200 ms or more disarms on the next tick. The ESP32 handles loss of packets independently.
+
+## Organized interface
+
+The current build now uses the visual direction of the Robot Builder concept, with working features organized into five pages:
+
+| Page | What you can do now |
+|---|---|
+| Drive | Camera placeholder, commanded outputs, controller selection and optional diagnostics |
+| Robot | Select either motor card, rename it, invert it, adjust its minimums, or open calibration |
+| Controls | Inspect input and edit motor axis mappings, E-stop button, deadzone, maximum command and ramp |
+| Setup | Load/save profiles, create presets, edit the robot address and enable/disable UDP |
+| Calibration | Find, adjust, retest and save starting commands, individually or as a sequence |
+
+The arm state and E-stop remain visible on every page. Changing pages disarms. **Apply changes** applies all pending fields across pages; use **Save as…** in Setup to persist them. The selected saved profile name is shown in the header.
+
+Robot cards represent the existing two firmware outputs. GPIO 25/26 are displayed as the supplied firmware's assignments, not live board detection or editable pin settings. The controller drawing is an illustration; it does not detect physical control names. Adding/removing motors, servos, different board pin maps, button-driven motors, gyro and trackpad assignments remain future work. No firmware changes are needed for this UI update.
+
+Screenshots of the actual app: [Robot](robot.png), [Controls](controls.png), [Setup](setup.png).
 
 ## Existing robot compatibility
 
@@ -86,7 +104,7 @@ In preview mode:
 
 1. Select the controller in **Drive**. Refresh if it was connected after launch.
 2. Enable **Show controller diagnostics**, then move each stick and read the raw axis indices. Defaults 1 and 3 match your supplied working script. Steam Input configurations and other controllers can expose different indices.
-3. In **Settings & profiles**, set the axis and E-stop button indices as needed. The raw display lists pressed button indices. Apply settings, then save a profile.
+3. In **Controls**, set the axis and E-stop button indices as needed. The raw display lists pressed button indices. Apply changes, then save a profile in **Setup**.
 4. Return to Drive, release the E-stop button, center both sticks for at least half a second and click **Arm preview**. Verify the direction and output indicators. Press the controller E-stop and verify the output goes immediately to zero and stays disarmed.
 
 If the Deck controls act as a mouse/keyboard instead of a joystick, use a Steam Input **Gamepad** layout for this app, matching how your working pygame script is launched. You can add `launch.sh` as a non-Steam application, with the extracted folder as its start directory, and select that layout. Verify it again in preview before driving. Do not run the old script alongside this app; the app's duplicate-instance protection cannot stop a different sender.
@@ -97,7 +115,7 @@ To run with live UDP available, close preview and run:
 ./launch.sh
 ```
 
-Join **SteamDeck-Robot** in Wi-Fi settings. In Settings, click **Enable live UDP**. This starts sending neutral only. Return to Drive, select the controller, center both sticks, then click **Arm robot**. The app does not connect Wi-Fi automatically. Switching pages or losing focus disarms, so changing settings always requires arming again.
+Join **SteamDeck-Robot** in Wi-Fi settings. In Setup, click **Enable live UDP**. This starts sending neutral only. Return to Drive, select the controller, center both sticks, then click **Arm robot**. The app does not connect Wi-Fi automatically. Switching pages or losing focus disarms, so changing settings always requires arming again.
 
 For an optional desktop shortcut, create `~/Desktop/DeckDrive.desktop` with:
 
@@ -148,7 +166,7 @@ This calibrates the app's starting command, not the ESC firmware. No sensor dete
 
 The Drive bars use a **usable-drive scale**: the saved minimum for that motor/direction is 0%, and Maximum command is 100% (−100% in reverse). The actual command remains visible underneath. With a 32% forward minimum and a 35% maximum, actual commands of 32%, 33.5% and 35% display as 0%, 50% and 100% usable drive. **0% at minimum can still spin the motor**; centered sticks explicitly display STOPPED / neutral and send zero. A minimum equal to the maximum is labelled fixed output with no adjustable range. This is a display change only; it does not alter motor commands or the configured maximum.
 
-1. Secure the robot with wheels clear and battery disconnect accessible. Select a controller in Drive and enable live UDP in Settings. Open **Calibration**; normal driving is disarmed.
+1. Secure the robot with wheels clear and battery disconnect accessible. Select a controller in Drive and enable live UDP in Setup. Open **Calibration**; normal driving is disarmed.
 2. Choose **Full calibration** for left forward → left reverse → right forward → right reverse, or **Manual** to select just one motor/direction. Motor role names appear in the selector. Directions mean positive/negative packet commands.
 3. Keep sticks centered and E-stop released. Hold **HOLD TO FIND START**. Only the selected motor ramps, at 5 percentage points per second, up to Maximum command. Release when it starts spinning. Releasing or dragging outside commands neutral; dragging back cannot restart.
 4. The **Review command** field shows the captured value. Use **− 0.01 / + 0.01**, or enter a value, to adjust it. These are packet units: 0.01 is one percentage point. Editing never runs a motor.
@@ -156,7 +174,7 @@ The Drive bars use a **usable-drive scale**: the saved minimum for that motor/di
 6. Click **Accept & next direction** in full mode, or **Accept value for this direction** in manual mode. The next step starts stopped and requires a new hold. On the last full step, click **Accept final direction**. Full mode enables saving only after all four are accepted.
 7. Click **Apply and save thresholds to selected profile**. This disables UDP and persists accepted values. Re-enable UDP, return to Drive, center sticks and re-arm to check normal response.
 
-Manual mode changes only the selected direction when accepted. Previous accepted changes remain staged until saved or a profile is reloaded. Switching calibration mode resets sequence progress, but does not discard already staged minimums. Reload your saved profile to discard staged changes. For an unchanged saved value, hold to retest before accepting it. You can also clear a minimum to zero in Settings. Finding and retesting are unavailable in preview.
+Manual mode changes only the selected direction when accepted. Previous accepted changes remain staged until saved or a profile is reloaded. Switching calibration mode resets sequence progress, but does not discard already staged minimums. Reload your saved profile to discard staged changes. For an unchanged saved value, hold to retest before accepting it. You can also clear a minimum to zero on its motor card in Robot. Finding and retesting are unavailable in preview.
 
 The existing two-decimal protocol has 1-percentage-point resolution, so a reported 17.5% threshold should be checked at the actually transmitted 17% or 18% command. Calibration records transmitted command values, not an artificial extra precision. Forward/reverse labels mean positive/negative UDP commands; motor inversion is applied before choosing the corresponding minimum in normal driving.
 
@@ -164,7 +182,7 @@ During a test, E-stop, controller loss, stick movement, losing focus, leaving th
 
 After calibration, moving beyond the stick deadzone jumps to that direction's starting minimum, then ramps toward the requested output. This can make starts more abrupt; it does not provide lower-speed motor control below the physical starting threshold. Centering, E-stop and reversal still pass immediately through zero. A 32% minimum with a 35% maximum leaves only a narrow forward adjustment range. Do not raise the maximum automatically to compensate.
 
-All four minimums default to zero, so old profiles load with their previous behavior. Edit the four minimum fields in Settings to adjust or clear them; values use 0–1 (for example, 0.32 = 32%). A minimum cannot exceed Maximum command. Apply and save settings after manual changes.
+All four minimums default to zero, so old profiles load with their previous behavior. Edit the minimum fields on the two Robot cards to adjust or clear them; values use 0–1 (for example, 0.32 = 32%). A minimum cannot exceed Maximum command. Apply and save settings after manual changes.
 
 ### Updating an existing ZIP installation
 
@@ -180,7 +198,7 @@ The new Calibration tab includes **Full calibration** and **Manual**, review adj
 
 ## Presets and adapting DeckDrive
 
-In **Settings / profiles**, choose a starter preset and click **Create new profile from preset**. A uniquely named saved profile is created; existing profiles remain intact. Presets preserve the connection and E-stop mapping, start with zero calibration minimums, and never raise your current maximum command. Review the axes and inversion for your controller before using them.
+In **Setup**, choose a starter preset and click **Create new profile from preset**. A uniquely named saved profile is created; existing profiles remain intact. Presets preserve the connection and E-stop mapping, start with zero calibration minimums, and never raise your current maximum command. Review the axes and inversion for your controller before using them.
 
 | Preset | Current scope |
 |---|---|
@@ -189,7 +207,7 @@ In **Settings / profiles**, choose a starter preset and click **Create new profi
 | Twin thruster • surface test | Port/starboard reversible outputs; no depth control or underwater Wi-Fi assumption |
 | Custom two-channel | Name Motor A/B for your hardware, assign separate axes and inversion |
 
-Use **Output 1/2 role / name** to change labels. Renaming changes presentation, not wiring or mixing. All presets use the same two-field signed command protocol. Additional motors, steering mixers, servos and non-center-neutral ESCs require a compatible control/transport adapter and receiver firmware; a preset alone cannot add those capabilities.
+Use **Motor name** on each Robot card to change labels. Renaming changes presentation, not wiring or mixing. All presets use the same two-field signed command protocol. Additional motors, steering mixers, servos and non-center-neutral ESCs require a compatible control/transport adapter and receiver firmware; a preset alone cannot add those capabilities.
 
 DeckDrive's code is under the [MIT license](LICENSE), allowing modification and redistribution with the license notice. The repository remains private until the owner chooses to publish it. See [customization guidance](docs/CUSTOMIZING.md) and the [ChatGPT / Claude handoff](docs/AI_HANDOFF.md) for adapting a fork. [AGENTS.md](AGENTS.md) gives coding assistants the protocol and safety requirements. Dependencies retain their own licenses.
 

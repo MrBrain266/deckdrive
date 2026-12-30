@@ -1,10 +1,14 @@
-# Validation — v0.3.0
+# Validation — v0.3.1
 
 Executed on Windows with Python 3.12.16, PySide6 6.12.1 and **pygame-ce 2.5.9**. Original pygame was removed before testing. No commands were sent to a physical robot.
 
+## Interface update
+
+Robot cards, Controls and Setup replace the long settings page. The same fields and control state machine are retained. Every non-drive page is checked to neutralize and disarm. Robot-card shortcuts open the correct manual calibration channel without starting output. All five pages were rendered and inspected at 1280×800. No ESP32 firmware or protocol changes.
+
 ## Passed
 
-- **57 automated tests** covering the exact legacy packet, input shaping, arming, latched stops, controller/focus/timing/network faults, neutral-on-exit, profile persistence, directional minimums and usable-drive display.
+- **59 automated tests** covering the exact legacy packet, input shaping, arming, latched stops, controller/focus/timing/network faults, neutral-on-exit, profile persistence, directional minimums and usable-drive display.
 - New workflow coverage: four-step calibration stages then persists all four values; manual changes preserve other directions; review adjustment sends neutral; accepting never starts the next motor; incomplete sequences cannot save; profile/channel changes clear stale candidates; settings changes reset progress.
 - Fixed-value retests send exactly the selected signed value on only one channel, honor the maximum, stop after five seconds and latch on focus/controller/stick/E-stop/timing/page faults. Ramp calibration retains the 20-second limit and release/drag-out behavior.
 - Presets retain connection/E-stop settings, clear thresholds, never increase an existing speed cap, create distinct profile names, preserve old profiles and persist role labels.
