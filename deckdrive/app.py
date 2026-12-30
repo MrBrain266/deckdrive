@@ -16,7 +16,7 @@ from .inputs import Joystick
 from .camera import CameraPane
 from .presets import PRESETS, make_preset
 
-from .presentation import STYLE, build_settings, refresh_names
+from .presentation import STYLE, build_settings, refresh_names, card, label, HoldCue
 from .input_map import InputMap, InputDialog as LiveInputDialog
 from .wiring_ui import WiringDialog
 
@@ -171,32 +171,62 @@ class Window(QMainWindow):
         scroll.setWidgetResizable(True)
         page = QWidget()
         box = QVBoxLayout(page)
-        note = QLabel("Find the starting command • review • hold to test • accept\n"
-            "Keep wheels clear and the battery disconnect accessible. Select a controller in Drive, "
-            "enable UDP in Setup, then keep both sticks centered. All motors on the selected drive channel move together. Watch for movement.")
+        box.setSpacing(7)
+        header = QHBoxLayout()
+        header.addWidget(label("Starting-output calibration", "section"))
+        box.addLayout(header)
+        note = QLabel("Wheels clear • disconnect accessible • controller selected • UDP enabled • sticks centered.\n"
+            "All motors on this drive channel move together. Observe motion yourself; release to stop.")
         note.setWordWrap(True)
-        box.addWidget(note)
+
         self.cal_mode = QComboBox()
         self.cal_mode.addItems(["Manual • one motor / direction", "Full calibration • all four directions"])
-        box.addWidget(self.cal_mode)
+        header.addWidget(self.cal_mode)
         self.cal_step = QLabel()
         box.addWidget(self.cal_step)
+        self.cal_progress = QProgressBar()
+        self.cal_progress.setRange(0, 4)
+        self.cal_progress.setFormat("%v / 4 directions accepted")
+        box.addWidget(self.cal_progress)
+        self.cal_direction_title = label("", "section")
+        box.addWidget(self.cal_direction_title)
         self.cal_channel = QComboBox()
         self.cal_channel.addItems(["Left • forward (+)", "Left • reverse (−)",
                                    "Right • forward (+)", "Right • reverse (−)"])
         box.addWidget(self.cal_channel)
-        self.cal_hold = HoldButton("HOLD TO FIND START • release when motor spins")
+        panels = QHBoxLayout()
+        find_card, find_box = card("1  Find the starting point")
+        review_card, review_box = card("2  Review & test")
+        for panel_layout in (find_box, review_box):
+            panel_layout.setContentsMargins(12, 10, 12, 10)
+            panel_layout.setSpacing(7)
+        find_box.addWidget(label("Hold to increase the command slowly. Release as soon as movement begins."))
+        panels.addWidget(find_card, 1)
+        panels.addWidget(review_card, 1)
+        box.addLayout(panels)
+        self.cal_hold = HoldButton("HOLD TO FIND START")
         self.cal_hold.setAutoRepeat(False)
         self.cal_hold.pressed.connect(self.start_calibration)
         self.cal_hold.released.connect(self.release_calibration)
-        box.addWidget(self.cal_hold)
+        self.cal_hold.setMinimumHeight(64)
+        self.cal_hold.setObjectName("primary")
+        hold_row = QHBoxLayout()
+        self.cal_cue = HoldCue()
+        hold_row.addWidget(self.cal_cue)
+        hold_row.addWidget(self.cal_hold, 1)
+        find_box.addLayout(hold_row)
         self.cal_reading = QLabel("Output: 0% • test not running")
         self.cal_reading.setWordWrap(True)
-        box.addWidget(self.cal_reading)
+        find_box.addWidget(self.cal_reading)
+        find_box.addWidget(label("Finding: up to 20 seconds • Maximum command still applies."))
+        find_box.addStretch()
         row = QHBoxLayout()
-        row.addWidget(QLabel("Review command (0.32 = 32%)"))
+        review_box.addWidget(label("Review command • 0.32 = 32% output"))
         self.cal_minus = QPushButton("− 0.01")
         self.cal_value = QDoubleSpinBox()
+        self.cal_value.setObjectName("calibrationValue")
+        self.cal_value.setStyleSheet("font-size: 38px; font-weight: bold; color: #57e3ce;")
+        self.cal_value.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.cal_value.setDecimals(2)
         self.cal_value.setRange(0, self.profile.speed)
         self.cal_value.setSingleStep(.01)
@@ -206,24 +236,32 @@ class Window(QMainWindow):
         row.addWidget(self.cal_minus)
         row.addWidget(self.cal_value)
         row.addWidget(self.cal_plus)
-        box.addLayout(row)
-        self.cal_test = HoldButton("HOLD TO TEST REVIEW VALUE • release to stop (5s max)")
+        review_box.addLayout(row)
+        self.cal_test = HoldButton("HOLD TO TEST VALUE")
         self.cal_test.setAutoRepeat(False)
         self.cal_test.pressed.connect(lambda: self.start_calibration(fixed=True))
         self.cal_test.released.connect(self.release_calibration)
-        box.addWidget(self.cal_test)
+        self.cal_test.setMinimumHeight(52)
+        review_box.addWidget(self.cal_test)
+        review_box.addWidget(label("Release to stop • 5-second limit. Adjusting a value never starts a motor."))
         self.cal_record = QPushButton("Accept value for this direction")
         self.cal_record.clicked.connect(self.record_calibration)
-        box.addWidget(self.cal_record)
+        self.cal_record.setObjectName("primary")
+        review_box.addWidget(self.cal_record)
         self.cal_values = QLabel()
         self.cal_values.setWordWrap(True)
-        box.addWidget(self.cal_values)
-        self.cal_save = QPushButton("Apply and save thresholds to selected profile")
+
+        self.cal_save = QPushButton("Save accepted values to profile")
         self.cal_save.clicked.connect(self.save_calibration)
-        box.addWidget(self.cal_save)
+
         self.cal_message = QLabel("Find a starting value or enter one manually, then hold to test it.")
         self.cal_message.setWordWrap(True)
         box.addWidget(self.cal_message)
+        footer = QHBoxLayout()
+        footer.addWidget(self.cal_values, 1)
+        footer.addWidget(self.cal_save)
+        box.addLayout(footer)
+        box.addWidget(note)
         box.addStretch()
         scroll.setWidget(page)
         self.cal_page = self.tabs.addTab(scroll, "Calibration")
@@ -238,6 +276,11 @@ class Window(QMainWindow):
         running = self.calibration.running
         full = self.cal_mode.currentIndex() == 1
         channel = self.cal_channel.currentIndex()
+        self.cal_direction_title.setText(self.cal_channel.currentText())
+        self.cal_direction_title.setVisible(full)
+        self.cal_channel.setVisible(not full)
+        self.cal_progress.setVisible(full)
+        self.cal_progress.setValue(len(self.cal_completed))
         self.cal_mode.setEnabled(not running)
         self.cal_channel.setEnabled(not running and not full)
         for widget in (self.cal_value, self.cal_minus, self.cal_plus):
@@ -246,7 +289,7 @@ class Window(QMainWindow):
         self.cal_test.setEnabled((not running and self.cal_value.value() > 0) or
                                  (running and self.calibration.fixed_value is not None))
         self.cal_record.setEnabled(not running and self.calibration.candidate is not None)
-        self.cal_record.setText("Accept & next direction" if full and channel < 3 else
+        self.cal_record.setText("Accept & next direction →" if full and channel < 3 else
                                 "Accept final direction" if full else "Accept value for this direction")
         self.cal_save.setEnabled(not running and (not full or len(self.cal_completed) == 4))
         self.cal_step.setText(f"Step {channel + 1} of 4 • {len(self.cal_completed)} accepted" if full else
@@ -592,6 +635,7 @@ class Window(QMainWindow):
         if hasattr(self, "arm_badge"):
             self.arm_badge.setText("CALIBRATING" if self.calibration.running else "ARMED" if self.drive.armed else "DISARMED")
         if hasattr(self, "cal_reading"):
+            self.cal_cue.set_running(self.calibration.running)
             left, right = self.drive.output
             self.cal_reading.setText(f"Command: left {left * 100:+.0f}% / right {right * 100:+.0f}% "
                 f"• ceiling {self.profile.speed * 100:.0f}% • "

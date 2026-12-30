@@ -1,4 +1,4 @@
-# DeckDrive — v0.4.0
+# DeckDrive — v0.4.1
 
 A Steam Deck-first Python/PySide6 dashboard for your existing two-motor ESP32 robot. Linux and Windows launchers are included. Live video is a future module; the camera bay is a placeholder.
 
@@ -176,7 +176,7 @@ The Drive bars use a **usable-drive scale**: the saved minimum for that motor/di
 4. The **Review command** field shows the captured value. Use **− 0.01 / + 0.01**, or enter a value, to adjust it. These are packet units: 0.01 is one percentage point. Editing never runs a motor.
 5. Hold **HOLD TO TEST REVIEW VALUE** to send that exact value, then release to stop. Retests stop automatically after five seconds. Adjust and repeat as needed. You must observe whether the motor starts; the app does not measure motion or certify a result.
 6. Click **Accept & next direction** in full mode, or **Accept value for this direction** in manual mode. The next step starts stopped and requires a new hold. On the last full step, click **Accept final direction**. Full mode enables saving only after all four are accepted.
-7. Click **Apply and save thresholds to selected profile**. This disables UDP and persists accepted values. Re-enable UDP, return to Drive, center sticks and re-arm to check normal response.
+7. Click **Save accepted values to profile**. This disables UDP and persists accepted values. Re-enable UDP, return to Drive, center sticks and re-arm to check normal response.
 
 Manual mode changes only the selected direction when accepted. Previous accepted changes remain staged until saved or a profile is reloaded. Switching calibration mode resets sequence progress, but does not discard already staged minimums. Reload your saved profile to discard staged changes. For an unchanged saved value, hold to retest before accepting it. You can also clear a minimum to zero on its motor card in Robot. Finding and retesting are unavailable in preview.
 
@@ -246,3 +246,7 @@ Modules:
 There is no background sender replaying cached throttle. The Qt timer reads input, computes and sends on one thread. If that thread stalls, packets stop and the onboard timeout takes over. Future camera decode/network work must run separately, hand off only the latest frame to the UI, and never block this control loop. Telemetry should be a separate adapter; do not infer reception from outgoing traffic.
 
 Dependency guidance follows the [Qt for Python virtual environment instructions](https://doc.qt.io/qtforpython-6/gettingstarted.html). Input polling follows the [pygame joystick documentation](https://www.pygame.org/docs/ref/joystick.html), including event pumping and device instance IDs. SDL background joystick events are enabled because the visible window belongs to Qt; the app independently disarms when its Qt window is inactive.
+
+## Guided calibration layout
+
+Calibration groups Find and Review & test into two cards. A large review value sits beside ±0.01 adjustments. Full mode shows the current direction and accepted-direction progress; Manual exposes a direction selector. The touch cue pulses only while a test runs and stops on release. It represents commanded activity, not detected motor motion. Timing, limits, release behavior and the receiver protocol are unchanged. See [full calibration](calibration-full.png).

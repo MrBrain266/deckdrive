@@ -289,3 +289,31 @@ def refresh_names(w):
     for i, side in enumerate(('left', 'right')):
         w.motor_cards[i].setText(f'{getattr(w.profile, side+"_label")}\nMotor + ESC  •  Output {i+1}')
     w.profile_badge.setText(w.store.selected)
+
+
+class HoldCue(QWidget):
+    """Non-interactive touch cue, refreshed by the existing UI tick."""
+    def __init__(self):
+        super().__init__()
+        self.running = False
+        self.setFixedSize(54, 54)
+        self.setAccessibleName("Calibration stopped")
+
+    def set_running(self, running):
+        self.running = running
+        self.setAccessibleName("Calibration active: release to stop" if running else "Calibration stopped")
+        self.update()
+
+    def paintEvent(self, event):
+        import time
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setBrush(QColor('#174d48' if self.running else '#1b2d3b'))
+        p.setPen(QPen(QColor('#39e6c4' if self.running else '#9aafbd'), 2))
+        p.drawEllipse(QRectF(15, 15, 24, 24))
+        p.drawRoundedRect(QRectF(24, 22, 7, 25), 3, 3)
+        if self.running:
+            radius = 15 + (time.monotonic() % 1.0) * 10
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.drawEllipse(QRectF(27-radius, 27-radius, radius*2, radius*2))
+        p.end()

@@ -1,4 +1,4 @@
-# Validation — v0.4.0
+# Validation — v0.4.1
 
 Executed on Windows with Python 3.12.16, PySide6 6.12.1 and **pygame-ce 2.5.9**. Original pygame was removed before testing. No commands were sent to a physical robot.
 
@@ -8,7 +8,7 @@ Robot cards, Controls and Setup replace the long settings page. The same fields 
 
 ## Passed
 
-- **69 automated tests** covering the exact legacy packet, input shaping, arming, latched stops, controller/focus/timing/network faults, neutral-on-exit, profile persistence, directional minimums and usable-drive display.
+- **70 automated tests** covering the exact legacy packet, input shaping, arming, latched stops, controller/focus/timing/network faults, neutral-on-exit, profile persistence, directional minimums and usable-drive display.
 - New workflow coverage: four-step calibration stages then persists all four values; manual changes preserve other directions; review adjustment sends neutral; accepting never starts the next motor; incomplete sequences cannot save; profile/channel changes clear stale candidates; settings changes reset progress.
 - Fixed-value retests send exactly the selected signed value on only one channel, honor the maximum, stop after five seconds and latch on focus/controller/stick/E-stop/timing/page faults. Ramp calibration retains the 20-second limit and release/drag-out behavior.
 - Presets retain connection/E-stop settings, clear thresholds, never increase an existing speed cap, create distinct profile names, preserve old profiles and persist role labels.
@@ -33,3 +33,7 @@ All presets control only two independent center-neutral signed outputs. No weapo
 Tests cover wiring persistence, duplicate/reserved GPIO rejection, channel validation, source injection prevention, controller-specific button learning, ambiguous presses, disconnect clearing and identity-read failure disarming. Additional ESCs share one of the two channels; calibration moves every motor assigned to that channel. The wiring project is installation-wide and separate from drive profiles. No board is automatically flashed.
 
 The wiring and input-learning dialogs were rendered and inspected. The input-map screenshot uses simulated readings, not a connected controller.
+
+## Guided calibration presentation
+
+Manual/full layouts inspected at 1280×800. Direction progress and manual selection are covered by a GUI test; existing hold/release, retest, timeout and fault tests pass. The animated touch cue uses the existing GUI refresh and sends no commands itself. No new hardware verification.

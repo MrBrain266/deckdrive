@@ -198,3 +198,18 @@ class WorkflowGuiTests(unittest.TestCase):
         self.assertEqual(w.cal_mode.currentIndex(), 0)
         self.assertFalse(w.calibration.running)
         self.assertFalse(w.drive.armed)
+
+    def test_guided_progress_and_manual_direction_display(self):
+        w = self.window
+        w.cal_mode.setCurrentIndex(1)
+        self.assertFalse(w.cal_progress.isHidden())
+        self.assertTrue(w.cal_channel.isHidden())
+        w.cal_value.setValue(.18)
+        w.record_calibration()
+        self.assertEqual(w.cal_progress.value(), 1)
+        self.assertEqual(w.cal_channel.currentIndex(), 1)
+        self.assertIn('reverse', w.cal_direction_title.text())
+        self.assertFalse(w.calibration.running)
+        w.cal_mode.setCurrentIndex(0)
+        self.assertTrue(w.cal_progress.isHidden())
+        self.assertFalse(w.cal_channel.isHidden())
