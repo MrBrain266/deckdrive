@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
     QHBoxLayout, QLabel, QPushButton, QComboBox, QProgressBar, QTabWidget,
     QFormLayout, QDoubleSpinBox, QSpinBox, QCheckBox, QLineEdit, QInputDialog,
     QMessageBox, QScrollArea)
-from .core import Drive, Profiles, Profile, Calibration, MINIMUM_FIELDS, encode_packet
+from .core import Drive, Profiles, Profile, Calibration, MINIMUM_FIELDS, encode_packet, usable_output
 from .transport import UdpTransport
 from .inputs import Joystick
 from .camera import CameraPane
@@ -82,14 +82,18 @@ class Window(QMainWindow):
         dash.addWidget(self.connection)
         row = QHBoxLayout()
         self.meters = []
+        self.command_labels = []
         for side in ("LEFT", "RIGHT"):
             col = QVBoxLayout()
-            col.addWidget(QLabel(f"{side} • commanded output (not measured speed)"))
+            col.addWidget(QLabel(f"{side} • usable drive above minimum (not measured speed)"))
             meter = QProgressBar()
             meter.setRange(0, 100)
             meter.setValue(0)
             meter.setFormat("0% • neutral")
             col.addWidget(meter)
+            command_label = QLabel("Actual command: 0.00% • neutral")
+            col.addWidget(command_label)
+            self.command_labels.append(command_label)
             row.addLayout(col)
             self.meters.append(meter)
         dash.addLayout(row)
@@ -496,9 +500,14 @@ class Window(QMainWindow):
             self.stop("WINDOW INACTIVE — return and re-arm")
 
     def update_output(self):
-        for meter, value in zip(self.meters, self.drive.output):
-            meter.setValue(round(abs(value) * 100))
-            meter.setFormat(f"{value * 100:+.1f}%" if value else "0% • neutral")
+        for side, meter, label, value in zip(("left", "right"), self.meters,
+                                            self.command_labels, self.drive.output):
+            shown, status = usable_output(self.profile, side, value)
+            meter.setValue(round(abs(shown) * 100))
+            direction = "forward" if value > 0 else "reverse"
+            meter.setFormat(f"{shown * 100:+.1f}% • {direction} • {status}"
+                            if value else "0% • STOPPED / neutral")
+            label.setText(f"Actual command: {value * 100:+.2f}%" if value else "Actual command: 0.00% • neutral")
         if hasattr(self, "state"):
             self.state.setText(self.drive.reason)
         if hasattr(self, "cal_reading"):

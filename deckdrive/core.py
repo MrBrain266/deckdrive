@@ -60,6 +60,20 @@ def encode_packet(left, right):
     return f"{left:.2f},{right:.2f}".encode("ascii")
 
 
+def usable_output(profile, side, command):
+    """Display-only fraction above the selected direction's starting minimum."""
+    if command == 0:
+        return 0.0, "stopped"
+    minimum = getattr(profile, f"{side}_{'forward' if command > 0 else 'reverse'}_min")
+    span = profile.speed - minimum
+    if span <= 0:
+        return 0.0, "fixed output — no range"
+    if abs(command) < minimum:
+        return 0.0, "below minimum"
+    fraction = min(1.0, max(0.0, (abs(command) - minimum) / span))
+    return math.copysign(fraction, command), "at minimum" if fraction == 0 else "usable drive"
+
+
 class Drive:
     """Latched stops. Arming always requires fresh, centered input."""
     def __init__(self, profile):

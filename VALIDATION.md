@@ -1,4 +1,6 @@
-# Validation — v0.2.0
+# Validation — v0.2.1
+
+Usable-drive display update: **45 automated checks pass**, including minimum-to-zero mapping, forward/reverse midpoint and maximum scaling, neutral versus active minimum labels, zero-width ranges, and unchanged packet values. The display uses each motor's directional minimum and the configured maximum; calibration continues to show actual commands. Tests still run with the existing Windows pygame environment, not live Deck hardware.
 
 Calibration update: **41 automated checks pass** on the existing Windows Python 3.12 / PySide6 6.12.1 / pygame 2.6.1 test environment. New coverage includes four independent minimums, inversion, old-profile defaults, maximum limits, centered neutral, reversal, one-channel calibration, wire-resolution readings, hold release, drag-out without reentry restart, E-stop, focus/controller/stick/timing interruption, 20-second test cutoff, preview lockout and saving thresholds. The actual Calibration tab was rendered and inspected at 1280 × 800. No live motor tests were performed here. pygame-ce and Steam Deck-specific behavior still require hardware verification.
 

@@ -1,4 +1,4 @@
-# DeckDrive — v0.2.0
+# DeckDrive — v0.2.1
 
 A Steam Deck-first Python/PySide6 dashboard for your existing two-motor ESP32 robot. Linux and Windows launchers are included. Live video is a future module; the camera bay is a placeholder.
 
@@ -140,7 +140,9 @@ Because the receiver does not acknowledge packets, brief radio interruption foll
 
 ## Starting-output calibration
 
-This calibrates the app's starting command, not the ESC firmware. No sensor detects movement: you watch the motor, release the button when it starts, and explicitly record that released reading. The left/right bars show commanded output; Raw axes show stick position.
+This calibrates the app's starting command, not the ESC firmware. No sensor detects movement: you watch the motor, release the button when it starts, and explicitly record that released reading. Raw axes show stick position. Calibration readings always show actual commands.
+
+The Drive bars use a **usable-drive scale**: the saved minimum for that motor/direction is 0%, and Maximum command is 100% (−100% in reverse). The actual command remains visible underneath. With a 32% forward minimum and a 35% maximum, actual commands of 32%, 33.5% and 35% display as 0%, 50% and 100% usable drive. **0% at minimum can still spin the motor**; centered sticks explicitly display STOPPED / neutral and send zero. A minimum equal to the maximum is labelled fixed output with no adjustable range. This is a display change only; it does not alter motor commands or the configured maximum.
 
 1. Secure the robot with wheels off the ground and the battery disconnect accessible. Select the controller in Drive and enable live UDP in Settings. Open **Calibration**; normal driving is disarmed.
 2. Select **Left • forward (+)**. Keep both sticks centered and the controller E-stop released. Hold **HOLD TO TEST** using touch or the mouse.
