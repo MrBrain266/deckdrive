@@ -40,5 +40,8 @@ class Joystick:
         buttons = [i for i in range(self.device.get_numbuttons()) if self.device.get_button(i)]
         return (axes[profile.left_axis], axes[profile.right_axis]), profile.stop_button in buttons, axes, buttons
 
+    def identity(self):
+        return self.device.get_guid() + ":" + self.device.get_name() if self.device else None
+
     def close(self):
         pygame.quit()

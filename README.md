@@ -1,4 +1,4 @@
-# DeckDrive — v0.3.1
+# DeckDrive — v0.4.0
 
 A Steam Deck-first Python/PySide6 dashboard for your existing two-motor ESP32 robot. Linux and Windows launchers are included. Live video is a future module; the camera bay is a placeholder.
 
@@ -32,13 +32,17 @@ The current build now uses the visual direction of the Robot Builder concept, wi
 
 The arm state and E-stop remain visible on every page. Changing pages disarms. **Apply changes** applies all pending fields across pages; use **Save as…** in Setup to persist them. The selected saved profile name is shown in the header.
 
-Robot cards represent the existing two firmware outputs. GPIO 25/26 are displayed as the supplied firmware's assignments, not live board detection or editable pin settings. The controller drawing is an illustration; it does not detect physical control names. Adding/removing motors, servos, different board pin maps, button-driven motors, gyro and trackpad assignments remain future work. No firmware changes are needed for this UI update.
+Robot cards represent the two drive channels. The new **Add motors / edit GPIO wiring** window adds up to eight physical ESC motors, each following Left or Right drive. It saves a separate wiring project and exports a matching Arduino sketch; it does not flash or detect board wiring. Original GPIO 25/26 labels refer to the original sketch only. See [firmware setup](docs/FIRMWARE.md).
+
+**Controls → Live input map / learn button labels** displays axes and pressed buttons. Select a label, choose Learn, then release and press that physical button. Labels persist per controller identity without changing motor assignments. The main diagram moves the selected vertical stick axes and highlights learned A/B/X/Y buttons; the dialog also displays learned shoulder, stick-click and rear-button labels. Availability depends on Steam Input; triggers appear as raw axes when exposed. Opening either editor disables live UDP and disarms.
+
+Independent extra channels, position servos, C5 boards, gyro and trackpad assignments remain future work. Existing two-motor operation needs no firmware update. Deploying changed wiring requires compiling and flashing the exported sketch.
 
 Screenshots of the actual app: [Robot](robot.png), [Controls](controls.png), [Setup](setup.png).
 
 ## Existing robot compatibility
 
-The supplied working code is the protocol contract. **No ESP32 firmware changes are required.**
+The supplied working code is the protocol contract. **Existing two-motor operation requires no ESP32 firmware changes.**
 
 | Setting | Preserved value |
 |---|---|
@@ -168,7 +172,7 @@ The Drive bars use a **usable-drive scale**: the saved minimum for that motor/di
 
 1. Secure the robot with wheels clear and battery disconnect accessible. Select a controller in Drive and enable live UDP in Setup. Open **Calibration**; normal driving is disarmed.
 2. Choose **Full calibration** for left forward → left reverse → right forward → right reverse, or **Manual** to select just one motor/direction. Motor role names appear in the selector. Directions mean positive/negative packet commands.
-3. Keep sticks centered and E-stop released. Hold **HOLD TO FIND START**. Only the selected motor ramps, at 5 percentage points per second, up to Maximum command. Release when it starts spinning. Releasing or dragging outside commands neutral; dragging back cannot restart.
+3. Keep sticks centered and E-stop released. Hold **HOLD TO FIND START**. Only the selected drive channel ramps (all motors assigned to it move together), at 5 percentage points per second, up to Maximum command. Release when it starts spinning. Releasing or dragging outside commands neutral; dragging back cannot restart.
 4. The **Review command** field shows the captured value. Use **− 0.01 / + 0.01**, or enter a value, to adjust it. These are packet units: 0.01 is one percentage point. Editing never runs a motor.
 5. Hold **HOLD TO TEST REVIEW VALUE** to send that exact value, then release to stop. Retests stop automatically after five seconds. Adjust and repeat as needed. You must observe whether the motor starts; the app does not measure motion or certify a result.
 6. Click **Accept & next direction** in full mode, or **Accept value for this direction** in manual mode. The next step starts stopped and requires a new hold. On the last full step, click **Accept final direction**. Full mode enables saving only after all four are accepted.
@@ -207,7 +211,7 @@ In **Setup**, choose a starter preset and click **Create new profile from preset
 | Twin thruster • surface test | Port/starboard reversible outputs; no depth control or underwater Wi-Fi assumption |
 | Custom two-channel | Name Motor A/B for your hardware, assign separate axes and inversion |
 
-Use **Motor name** on each Robot card to change labels. Renaming changes presentation, not wiring or mixing. All presets use the same two-field signed command protocol. Additional motors, steering mixers, servos and non-center-neutral ESCs require a compatible control/transport adapter and receiver firmware; a preset alone cannot add those capabilities.
+Use **Motor name** on each Robot card to change labels. Renaming changes presentation, not wiring or mixing. All presets use the same two-field signed command protocol. Independent additional channels, steering mixers, servos and non-center-neutral ESCs require a compatible control/transport adapter and receiver firmware; a preset alone cannot add those capabilities.
 
 DeckDrive's code is under the [MIT license](LICENSE), allowing modification and redistribution with the license notice. The repository remains private until the owner chooses to publish it. See [customization guidance](docs/CUSTOMIZING.md) and the [ChatGPT / Claude handoff](docs/AI_HANDOFF.md) for adapting a fork. [AGENTS.md](AGENTS.md) gives coding assistants the protocol and safety requirements. Dependencies retain their own licenses.
 

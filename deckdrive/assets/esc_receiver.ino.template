@@ -1,0 +1,89 @@
+// DeckDrive classic ESP32 ESC receiver, adapted from the user's working sketch.
+// Generated wiring: flash explicitly after checking wiring with motor power off.
+// Additional motors follow channel 0 (left) or 1 (right); not independent controls.
+#include <WiFi.h>
+#include <WiFiUdp.h>
+#include <ESP32Servo.h>
+#include <math.h>
+#include <string.h>
+#if !defined(CONFIG_IDF_TARGET_ESP32)
+#error This sketch is for classic ESP32 only, not C3/C5/S3 or other variants.
+#endif
+const char* ssid = "SteamDeck-Robot";
+const char* password = "CHANGE_ME"; // Set locally. Do not commit credentials.
+const int UDP_PORT = 4210;
+const int MOTOR_COUNT = @COUNT@;
+const int MOTOR_PINS[MOTOR_COUNT] = {@PINS@};
+const int MOTOR_CHANNELS[MOTOR_COUNT] = {@CHANNELS@};
+const int NEUTRAL = 1500;
+const int MAX_FORWARD = 1680;
+const int MAX_REVERSE = 1320;
+const float DEADZONE = 0.10f;
+const unsigned long TIMEOUT = 300;
+WiFiUDP udp;
+Servo motors[MOTOR_COUNT];
+float speeds[2] = {0, 0};
+unsigned long lastPacket = 0;
+char packet[64];
+bool ready = false;
+
+int motorPWM(float speed) {
+  speed = constrain(speed, -1.0f, 1.0f);
+  if (fabsf(speed) < DEADZONE) return NEUTRAL;
+  if (speed > 0) {
+    speed = (speed - DEADZONE) / (1.0f - DEADZONE);
+    return NEUTRAL + (int)(speed * (MAX_FORWARD - NEUTRAL));
+  }
+  speed = (-speed - DEADZONE) / (1.0f - DEADZONE);
+  return NEUTRAL - (int)(speed * (NEUTRAL - MAX_REVERSE));
+}
+void stopMotors() {
+  speeds[0] = speeds[1] = 0;
+  for (int i=0; i<MOTOR_COUNT; ++i)
+    if (motors[i].attached()) motors[i].writeMicroseconds(NEUTRAL);
+}
+void setup() {
+  Serial.begin(115200);
+  bool attached = true;
+  for (int i=0; i<MOTOR_COUNT; ++i) {
+    motors[i].setPeriodHertz(50);
+    motors[i].attach(MOTOR_PINS[i], 1000, 2000);
+    if (!motors[i].attached()) attached = false;
+    else motors[i].writeMicroseconds(NEUTRAL);
+  }
+  stopMotors();
+  if (!attached) { Serial.println("ESC attach failed; outputs neutral"); return; }
+  if (strcmp(password, "CHANGE_ME") == 0 || strlen(password) < 8) {
+    Serial.println("Set your local Wi-Fi password before using this sketch"); return;
+  }
+  WiFi.mode(WIFI_AP);
+  if (!WiFi.softAP(ssid, password) || !udp.begin(UDP_PORT)) {
+    Serial.println("Network setup failed; outputs neutral"); return;
+  }
+  lastPacket = millis();
+  ready = true;
+  Serial.println("DeckDrive ESC receiver ready");
+  Serial.println(WiFi.softAPIP());
+}
+void loop() {
+  if (!ready) { stopMotors(); delay(10); return; }
+  int packetSize = udp.parsePacket();
+  if (packetSize > 0) {
+    if (packetSize < sizeof(packet)) {
+      int len = udp.read(packet, sizeof(packet)-1);
+      // Reject partial datagrams and embedded NULs before parsing.
+      if (len == packetSize && len > 0 && memchr(packet, '\0', len) == nullptr) {
+        packet[len] = '\0';
+        float l, r; char extra;
+        if (sscanf(packet, " %f , %f %c", &l, &r, &extra) == 2 &&
+            isfinite(l) && isfinite(r) && l >= -1 && l <= 1 && r >= -1 && r <= 1) {
+          speeds[0] = l; speeds[1] = r; lastPacket = millis();
+        }
+      }
+    } else { while (udp.available()) udp.read(); }
+  }
+  if (millis() - lastPacket > TIMEOUT) speeds[0] = speeds[1] = 0;
+  for (int i=0; i<MOTOR_COUNT; ++i)
+    motors[i].writeMicroseconds(motorPWM(speeds[MOTOR_CHANNELS[i]]));
+  delay(10);
+}

@@ -70,9 +70,18 @@ class DeckDiagram(QWidget):
     """Illustrative layout; mappings are configured in the adjacent fields."""
     def __init__(self):
         super().__init__()
+        self.axes = []
+        self.buttons = []
+        self.mapping = {}
+        self.axis_indices = (1, 3)
         self.setMinimumSize(360, 190)
         self.setMaximumHeight(250)
         self.setAccessibleName('Steam Deck layout showing both sticks; use assignment fields alongside')
+
+    def set_input(self, axes, buttons, mapping, profile):
+        self.axes, self.buttons, self.mapping = axes, buttons, mapping
+        self.axis_indices = (profile.left_axis, profile.right_axis)
+        self.update()
 
     def paintEvent(self, event):
         p = QPainter(self)
@@ -87,11 +96,15 @@ class DeckDiagram(QWidget):
         p.drawRoundedRect(QRectF(177, 64, 206, 132), 8, 8)
         p.setPen(QColor('#a9c0cf'))
         p.setFont(QFont('Sans Serif', 12))
-        p.drawText(QRectF(177, 64, 206, 132), Qt.AlignmentFlag.AlignCenter, 'STEAM DECK\nStick assignments')
-        for x in (130, 430):
+        p.drawText(QRectF(177, 64, 206, 132), Qt.AlignmentFlag.AlignCenter, 'LIVE INPUT\nMapped stick axes')
+        for side, x in enumerate((130, 430)):
             p.setPen(QPen(QColor('#36dac4'), 3))
             p.setBrush(QColor('#174d48'))
             p.drawEllipse(QRectF(x-22, 73, 44, 44))
+            index = self.axis_indices[side]
+            value = self.axes[index] if index < len(self.axes) else 0
+            p.setBrush(QColor('#75ffe2'))
+            p.drawEllipse(QRectF(x-7, 88 + value*14, 14, 14))
             p.setPen(QPen(QColor('#7e9aaa'), 2))
             p.setBrush(QColor('#0b1924'))
             p.drawRoundedRect(QRectF(x-23, 134, 46, 46), 7, 7)
@@ -101,6 +114,7 @@ class DeckDiagram(QWidget):
         p.setPen(QPen(QColor('#93aebd'), 1))
         p.setFont(QFont('Sans Serif', 8))
         for x,y,text in ((503,79,'Y'),(484,98,'X'),(522,98,'B'),(503,117,'A')):
+            p.setBrush(QColor('#32dfca') if self.mapping.get(text) in self.buttons else QColor('#142532'))
             p.drawEllipse(QRectF(x-8,y-8,16,16))
             p.drawText(QRectF(x-8,y-8,16,16),Qt.AlignmentFlag.AlignCenter,text)
         p.setFont(QFont('Sans Serif', 10))
@@ -162,7 +176,7 @@ def build_settings(w):
         panel_box = QVBoxLayout(panel)
         panel_box.setContentsMargins(0, 0, 0, 0)
         panel_box.addWidget(label(f'Output {i+1} • motor settings', 'section'))
-        panel_box.addWidget(label(f'Existing firmware pin: GPIO {25+i} • read-only'))
+        panel_box.addWidget(label(f'Original sketch: GPIO {25+i} • not live board detection'))
         form = QFormLayout()
         form.setVerticalSpacing(12)
         field(side+'_label', 'Motor name', form, 'text')
@@ -183,8 +197,11 @@ def build_settings(w):
         panel_box.addWidget(controls)
         panel_box.addStretch()
         w.motor_editor.addWidget(panel)
+    wiring = QPushButton('Add motors / edit GPIO wiring…')
+    wiring.clicked.connect(w.open_wiring)
+    board_layout.addWidget(wiring)
     board_layout.addStretch()
-    board_layout.addWidget(label('Two outputs available in this firmware. More devices and editable board pins are planned.'))
+    board_layout.addWidget(label('Two drive channels. The wiring builder can export extra ESC motors following either channel. Flashing is separate.'))
     inspector, inspector_layout = card('Selected device')
     inspector_layout.addWidget(w.motor_editor)
     apply_button(inspector_layout)
@@ -196,8 +213,12 @@ def build_settings(w):
     w.controls_page, controls = scroll_page(w, 'Controls')
     row = QHBoxLayout()
     overview, overview_box = card('Controller layout')
-    overview_box.addWidget(DeckDiagram())
-    overview_box.addWidget(label('Current build: two proportional motor axes and a controller E-stop.\n\nThe diagram is a layout guide. Actual indices depend on Steam Input.'))
+    w.deck_diagram = DeckDiagram()
+    overview_box.addWidget(w.deck_diagram)
+    map_button = QPushButton('Live input map / learn button labels')
+    map_button.clicked.connect(w.open_input_map)
+    overview_box.addWidget(map_button)
+    overview_box.addWidget(label('Current build: two proportional motor axes and a controller E-stop.\n\nSticks show assigned axes; face buttons light after learning labels. Indices depend on Steam Input.'))
     choose = QPushButton('Select controller in Drive')
     choose.clicked.connect(lambda: w.tabs.setCurrentIndex(0))
     overview_box.addWidget(choose)

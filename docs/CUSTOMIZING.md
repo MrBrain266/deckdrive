@@ -26,3 +26,7 @@ Keep the legacy adapter selectable for existing robots. Profile labels describe 
 5. Update README and VALIDATION to distinguish simulated checks from actual hardware results. Keep changes in commits so they are easy to review and undo.
 
 Run `python -m unittest discover -s tests -v` in the virtual environment. No automated test should command physical motors. Consult AGENTS.md before changing control behavior.
+
+## Wiring builder
+
+`hardware.py` validates classic ESP32 wiring; `wiring_ui.py` edits and exports it. `assets/esc_receiver.ino.template` is the optional receiver. Extra ESC motors follow existing left/right channels; separate controls require a new protocol. `input_map.py` stores visual button labels only, separate from drive assignments. See [firmware setup](FIRMWARE.md).

@@ -1,18 +1,18 @@
-# Validation — v0.3.1
+# Validation — v0.4.0
 
 Executed on Windows with Python 3.12.16, PySide6 6.12.1 and **pygame-ce 2.5.9**. Original pygame was removed before testing. No commands were sent to a physical robot.
 
 ## Interface update
 
-Robot cards, Controls and Setup replace the long settings page. The same fields and control state machine are retained. Every non-drive page is checked to neutralize and disarm. Robot-card shortcuts open the correct manual calibration channel without starting output. All five pages were rendered and inspected at 1280×800. No ESP32 firmware or protocol changes.
+Robot cards, Controls and Setup replace the long settings page. The same fields and control state machine are retained. Every non-drive page is checked to neutralize and disarm. Robot-card shortcuts open the correct manual calibration channel without starting output. All five pages were rendered and inspected at 1280×800. The legacy protocol remains unchanged. A new optional firmware template supports exported wiring.
 
 ## Passed
 
-- **59 automated tests** covering the exact legacy packet, input shaping, arming, latched stops, controller/focus/timing/network faults, neutral-on-exit, profile persistence, directional minimums and usable-drive display.
+- **69 automated tests** covering the exact legacy packet, input shaping, arming, latched stops, controller/focus/timing/network faults, neutral-on-exit, profile persistence, directional minimums and usable-drive display.
 - New workflow coverage: four-step calibration stages then persists all four values; manual changes preserve other directions; review adjustment sends neutral; accepting never starts the next motor; incomplete sequences cannot save; profile/channel changes clear stale candidates; settings changes reset progress.
 - Fixed-value retests send exactly the selected signed value on only one channel, honor the maximum, stop after five seconds and latch on focus/controller/stick/E-stop/timing/page faults. Ramp calibration retains the 20-second limit and release/drag-out behavior.
 - Presets retain connection/E-stop settings, clear thresholds, never increase an existing speed cap, create distinct profile names, preserve old profiles and persist role labels.
-- **Real Qt timer and localhost UDP:** 21 datagrams in 1.05 seconds. A deliberate 310 ms event-loop stall produced no background retransmission; on resume the first packet was neutral and the app remained disarmed.
+- **Real Qt timer and localhost UDP:** 20 datagrams in 1.05 seconds. A deliberate 310 ms event-loop stall produced no background retransmission; on resume the first packet was neutral and the app remained disarmed.
 - **Entrypoint smoke test:** preview opened and exited successfully with actual pygame-ce initialization, Qt startup, instance lock and shutdown.
 - **Visual inspection:** actual dashboard, calibration and scrollable settings rendered at 1280×800. Screenshots are app renders in preview, not concept art. The logo loads from the bundled asset.
 
@@ -22,8 +22,14 @@ Tests use simulated input and mocked transports for fault coverage; the timing c
 
 SteamOS dependency installation, Steam Input mappings, physical hot-unplug, touch release, Gaming Mode, suspend/resume, real Wi-Fi delivery and recovery, motor direction/starting thresholds, physical E-stop and battery disconnect, and the receiver's >300 ms neutral timeout on both ESC outputs.
 
-The ESP32 firmware was not changed or flashed. Its supplied receiver accepts the preserved two-decimal CSV format. Verify the installed firmware's `motorPWM(0) == 1500` and onboard watchdog on the actual hardware. Follow README's first hardware check before driving.
+The installed ESP32 firmware was not changed or flashed. The new exported firmware template has not been compiled or hardware-tested; generated-source tests do not establish hardware safety. Its supplied receiver accepts the preserved two-decimal CSV format. Verify the installed firmware's `motorPWM(0) == 1500` and onboard watchdog on the actual hardware. Follow README's first hardware check before driving.
 
 ## Current limits
 
 All presets control only two independent center-neutral signed outputs. No weapon control, additional actuator channels, depth/attitude control, live video or telemetry is implemented. The camera bay is a placeholder. UDP has no acknowledgements, sequence numbers or receiver-side latched stop; outgoing sends cannot establish robot reception. Network recovery may resume commands while the sender remains armed. A crashed/frozen sender or lost link relies on the onboard watchdog. Calibration observes no motion automatically; the operator must assess results.
+
+## Wiring editor and live input map
+
+Tests cover wiring persistence, duplicate/reserved GPIO rejection, channel validation, source injection prevention, controller-specific button learning, ambiguous presses, disconnect clearing and identity-read failure disarming. Additional ESCs share one of the two channels; calibration moves every motor assigned to that channel. The wiring project is installation-wide and separate from drive profiles. No board is automatically flashed.
+
+The wiring and input-learning dialogs were rendered and inspected. The input-map screenshot uses simulated readings, not a connected controller.

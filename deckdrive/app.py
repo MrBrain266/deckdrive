@@ -17,6 +17,8 @@ from .camera import CameraPane
 from .presets import PRESETS, make_preset
 
 from .presentation import STYLE, build_settings, refresh_names
+from .input_map import InputMap, InputDialog as LiveInputDialog
+from .wiring_ui import WiringDialog
 
 
 
@@ -39,6 +41,8 @@ class Window(QMainWindow):
         self.calibration = Calibration()
         self.transport = None
         self.input = Joystick()
+        self.input_map = InputMap(self.store.path.with_name("controller-labels.json"))
+        self.input_dialog = None
         self.closed = False
         self.input_ok = False
         self.last_send = None
@@ -147,6 +151,18 @@ class Window(QMainWindow):
         if self.store.warning:
             QTimer.singleShot(0, lambda: QMessageBox.warning(self, "Profile file", self.store.warning))
 
+    def open_wiring(self):
+        self.disable_network()
+        self.stop("Wiring editor — live UDP disabled")
+        WiringDialog(self).exec()
+
+    def open_input_map(self):
+        self.disable_network()
+        self.stop("Input monitor — live UDP disabled")
+        self.input_dialog = LiveInputDialog(self)
+        self.input_dialog.exec()
+        self.input_dialog = None
+
     def make_settings(self):
         build_settings(self)
 
@@ -157,7 +173,7 @@ class Window(QMainWindow):
         box = QVBoxLayout(page)
         note = QLabel("Find the starting command • review • hold to test • accept\n"
             "Keep wheels clear and the battery disconnect accessible. Select a controller in Drive, "
-            "enable UDP in Setup, then keep both sticks centered. Watch for movement; there is no motion sensor.")
+            "enable UDP in Setup, then keep both sticks centered. All motors on the selected drive channel move together. Watch for movement.")
         note.setWordWrap(True)
         box.addWidget(note)
         self.cal_mode = QComboBox()
@@ -587,6 +603,7 @@ class Window(QMainWindow):
         now = time.monotonic()
         try:
             axes, stop_pressed, all_axes, buttons = self.input.read(self.profile)
+            identity = getattr(self.input, "identity", lambda: None)()
             self.input_ok = True
             self.raw.setText("Raw axes: " + "  ".join(f"{i}: {v:+.2f}" for i, v in enumerate(all_axes))
                              + f"   •   Pressed buttons: {buttons}")
@@ -594,6 +611,14 @@ class Window(QMainWindow):
             axes, stop_pressed = (0.0, 0.0), False
             self.input_ok = False
             self.raw.setText(str(exc))
+        if not self.input_ok:
+            all_axes, buttons = [], []
+            identity = None
+        self.input_map.select(identity)
+        self.input_map.update(buttons)
+        self.deck_diagram.set_input(all_axes, buttons, self.input_map.mapping, self.profile)
+        if self.input_dialog:
+            self.input_dialog.render(all_axes, buttons)
         self.control_raw.setText(self.raw.text())
         try:
             if self.calibration.running:
