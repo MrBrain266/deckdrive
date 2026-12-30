@@ -1,6 +1,8 @@
-# DeckDrive — v0.2.1
+# DeckDrive — v0.3.0
 
 A Steam Deck-first Python/PySide6 dashboard for your existing two-motor ESP32 robot. Linux and Windows launchers are included. Live video is a future module; the camera bay is a placeholder.
+
+<img src="deckdrive/assets/deckdrive-logo.png" alt="DeckDrive logo" width="128">
 
 ## What works in this version
 
@@ -8,7 +10,9 @@ A Steam Deck-first Python/PySide6 dashboard for your existing two-motor ESP32 ro
 - Touch-friendly dashboard designed for a 1280 × 800 Steam Deck display.
 - Maximum speed, deadzone, separate motor inversion, acceleration ramp, axis mapping and controller E-stop mapping.
 - Named profiles saved atomically between sessions.
-- Guided hold-to-test calibration with four independent starting-output thresholds.
+- Full four-direction calibration sequence or manual single-direction calibration, with ±0.01 adjustment and hold-to-retest.
+- Battle bot drive, camera rover, twin thruster and custom two-channel starter presets.
+- Editable motor role names; controller diagnostics can be hidden for a cleaner dashboard.
 - Start disarmed with networking off. Explicitly enable UDP, then center sticks for 0.5 seconds and arm.
 - Latched E-stop on screen, Escape, Space, or a configurable controller button (default index 1).
 - Immediate neutral on E-stop, controller removal, focus loss, page changes, settings changes and normal exit. Centering a stick bypasses smoothing for that motor.
@@ -76,12 +80,12 @@ If an older download failed with `No such file or directory: 'gcc'` followed by 
 .venv/bin/python -m deckdrive --preview
 ```
 
-The PySide6 error follows the incomplete dependency installation. Do not install both pygame and pygame-ce in the same virtual environment. Future updates should use this revised requirements file. See the [pygame-ce release notes](https://github.com/pygame-community/pygame-ce/releases) for supported Python versions. The dependency switch still needs verification on your Deck; the earlier test results used original pygame.
+The PySide6 error follows the incomplete dependency installation. Do not install both pygame and pygame-ce in the same virtual environment. Future updates should use this revised requirements file. See the [pygame-ce release notes](https://github.com/pygame-community/pygame-ce/releases) for supported Python versions. The dependency switch still needs verification on your Deck; Windows tests now pass with pygame-ce 2.5.9; physical Deck behavior remains a hardware check.
 
 In preview mode:
 
 1. Select the controller in **Drive**. Refresh if it was connected after launch.
-2. Move each stick and read the raw axis indices. Defaults 1 and 3 match your supplied working script. Steam Input configurations and other controllers can expose different indices.
+2. Enable **Show controller diagnostics**, then move each stick and read the raw axis indices. Defaults 1 and 3 match your supplied working script. Steam Input configurations and other controllers can expose different indices.
 3. In **Settings & profiles**, set the axis and E-stop button indices as needed. The raw display lists pressed button indices. Apply settings, then save a profile.
 4. Return to Drive, release the E-stop button, center both sticks for at least half a second and click **Arm preview**. Verify the direction and output indicators. Press the controller E-stop and verify the output goes immediately to zero and stays disarmed.
 
@@ -103,12 +107,12 @@ Type=Application
 Name=DeckDrive
 Exec=/home/deck/Applications/deckdrive/launch.sh
 Path=/home/deck/Applications/deckdrive
-Icon=input-gaming
+Icon=/home/deck/Applications/deckdrive/deckdrive/assets/deckdrive-logo.png
 Terminal=false
 Categories=Utility;
 ```
 
-Adjust both paths if you extracted elsewhere. Mark the launcher executable/trusted using the desktop file manager. Use the terminal launcher to see errors if it does not open. Gaming Mode and suspend/resume must be checked on your Deck; they have not been hardware-tested here.
+Adjust the paths if you extracted elsewhere. Mark the launcher executable/trusted using the desktop file manager. Use the terminal launcher to see errors if it does not open. Gaming Mode and suspend/resume must be checked on your Deck; they have not been hardware-tested here.
 
 ## Windows setup
 
@@ -144,15 +148,19 @@ This calibrates the app's starting command, not the ESC firmware. No sensor dete
 
 The Drive bars use a **usable-drive scale**: the saved minimum for that motor/direction is 0%, and Maximum command is 100% (−100% in reverse). The actual command remains visible underneath. With a 32% forward minimum and a 35% maximum, actual commands of 32%, 33.5% and 35% display as 0%, 50% and 100% usable drive. **0% at minimum can still spin the motor**; centered sticks explicitly display STOPPED / neutral and send zero. A minimum equal to the maximum is labelled fixed output with no adjustable range. This is a display change only; it does not alter motor commands or the configured maximum.
 
-1. Secure the robot with wheels off the ground and the battery disconnect accessible. Select the controller in Drive and enable live UDP in Settings. Open **Calibration**; normal driving is disarmed.
-2. Select **Left • forward (+)**. Keep both sticks centered and the controller E-stop released. Hold **HOLD TO TEST** using touch or the mouse.
-3. Output rises from zero at 5 percentage points per second on that motor only. The ceiling is your current Maximum command (35% by default); it is never increased automatically. Release immediately when the motor starts. Release sends neutral. Dragging off the button also stops; dragging back does not restart it.
-4. Click **Record released reading — motor started here** only if the motor just started. Repeat for left reverse, right forward and right reverse. Readings are staged until you save them.
-5. Click **Apply and save thresholds to selected profile**. This disables UDP and saves the four values. Re-enable UDP in Settings, then return to Drive and re-arm to test normal stick response.
+1. Secure the robot with wheels clear and battery disconnect accessible. Select a controller in Drive and enable live UDP in Settings. Open **Calibration**; normal driving is disarmed.
+2. Choose **Full calibration** for left forward → left reverse → right forward → right reverse, or **Manual** to select just one motor/direction. Motor role names appear in the selector. Directions mean positive/negative packet commands.
+3. Keep sticks centered and E-stop released. Hold **HOLD TO FIND START**. Only the selected motor ramps, at 5 percentage points per second, up to Maximum command. Release when it starts spinning. Releasing or dragging outside commands neutral; dragging back cannot restart.
+4. The **Review command** field shows the captured value. Use **− 0.01 / + 0.01**, or enter a value, to adjust it. These are packet units: 0.01 is one percentage point. Editing never runs a motor.
+5. Hold **HOLD TO TEST REVIEW VALUE** to send that exact value, then release to stop. Retests stop automatically after five seconds. Adjust and repeat as needed. You must observe whether the motor starts; the app does not measure motion or certify a result.
+6. Click **Accept & next direction** in full mode, or **Accept value for this direction** in manual mode. The next step starts stopped and requires a new hold. On the last full step, click **Accept final direction**. Full mode enables saving only after all four are accepted.
+7. Click **Apply and save thresholds to selected profile**. This disables UDP and persists accepted values. Re-enable UDP, return to Drive, center sticks and re-arm to check normal response.
+
+Manual mode changes only the selected direction when accepted. Previous accepted changes remain staged until saved or a profile is reloaded. Switching calibration mode resets sequence progress, but does not discard already staged minimums. Reload your saved profile to discard staged changes. For an unchanged saved value, hold to retest before accepting it. You can also clear a minimum to zero in Settings. Finding and retesting are unavailable in preview.
 
 The existing two-decimal protocol has 1-percentage-point resolution, so a reported 17.5% threshold should be checked at the actually transmitted 17% or 18% command. Calibration records transmitted command values, not an artificial extra precision. Forward/reverse labels mean positive/negative UDP commands; motor inversion is applied before choosing the corresponding minimum in normal driving.
 
-During a test, E-stop, controller loss, stick movement, losing focus, leaving the calibration page, network faults, or a control-loop delay stop the test. Tests also stop after 20 seconds. An interrupted test discards its reading and does not resume automatically. Preview cannot run a motor calibration. Your existing onboard timeout remains responsible for lost packets or a frozen app.
+During a test, E-stop, controller loss, stick movement, losing focus, leaving the calibration page, network faults, or a control-loop delay stop the test. Finding stops after 20 seconds; fixed-value retests stop after five seconds. An interrupted test discards its reading and does not resume automatically. Preview cannot run a motor calibration. Your existing onboard timeout remains responsible for lost packets or a frozen app.
 
 After calibration, moving beyond the stick deadzone jumps to that direction's starting minimum, then ramps toward the requested output. This can make starts more abrupt; it does not provide lower-speed motor control below the physical starting threshold. Centering, E-stop and reversal still pass immediately through zero. A 32% minimum with a 35% maximum leaves only a narrow forward adjustment range. Do not raise the maximum automatically to compensate.
 
@@ -168,7 +176,24 @@ Close DeckDrive. Download a fresh ZIP from the private repository and extract it
 .venv/bin/python -m deckdrive
 ```
 
-The new window has a **Calibration** tab. Existing profiles live outside the application folder and remain available. If you originally cloned with Git instead of downloading a ZIP, use `git pull --ff-only` with the app closed, then run the commands above.
+The new Calibration tab includes **Full calibration** and **Manual**, review adjustment and a separate hold-to-retest button. Existing profiles live outside the application folder and remain available. If you originally cloned with Git instead of downloading a ZIP, use `git pull --ff-only` with the app closed, then run the commands above.
+
+## Presets and adapting DeckDrive
+
+In **Settings / profiles**, choose a starter preset and click **Create new profile from preset**. A uniquely named saved profile is created; existing profiles remain intact. Presets preserve the connection and E-stop mapping, start with zero calibration minimums, and never raise your current maximum command. Review the axes and inversion for your controller before using them.
+
+| Preset | Current scope |
+|---|---|
+| Battle bot • drive only | Independent left/right drive; no weapon controls |
+| Camera rover | Two wheel/track outputs, gentler ramp; video still planned |
+| Twin thruster • surface test | Port/starboard reversible outputs; no depth control or underwater Wi-Fi assumption |
+| Custom two-channel | Name Motor A/B for your hardware, assign separate axes and inversion |
+
+Use **Output 1/2 role / name** to change labels. Renaming changes presentation, not wiring or mixing. All presets use the same two-field signed command protocol. Additional motors, steering mixers, servos and non-center-neutral ESCs require a compatible control/transport adapter and receiver firmware; a preset alone cannot add those capabilities.
+
+DeckDrive's code is under the [MIT license](LICENSE), allowing modification and redistribution with the license notice. The repository remains private until the owner chooses to publish it. See [customization guidance](docs/CUSTOMIZING.md) and the [ChatGPT / Claude handoff](docs/AI_HANDOFF.md) for adapting a fork. [AGENTS.md](AGENTS.md) gives coding assistants the protocol and safety requirements. Dependencies retain their own licenses.
+
+The [logo](deckdrive/assets/deckdrive-logo.png) is used in the app header and window icon. [Brand notes](docs/BRAND.md) describe its generation. Screenshots: [dashboard](dashboard.png), [calibration](calibration.png).
 
 ## Profile storage
 
@@ -193,6 +218,7 @@ Modules:
 - `inputs.py`: pygame device selection, polling and disconnect handling.
 - `transport.py`: exact legacy packet format, nonblocking UDP and neutral-on-close.
 - `app.py`: dashboard, settings, 20 Hz control timer and lifecycle handling.
+- `presets.py`: conservative templates for the existing two signed channels.
 - `camera.py`: replaceable camera pane; no video capture yet.
 
 There is no background sender replaying cached throttle. The Qt timer reads input, computes and sends on one thread. If that thread stalls, packets stop and the onboard timeout takes over. Future camera decode/network work must run separately, hand off only the latest frame to the UI, and never block this control loop. Telemetry should be a separate adapter; do not infer reception from outgoing traffic.

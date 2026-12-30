@@ -20,12 +20,17 @@ class Profile:
     left_axis: int = 1
     right_axis: int = 3
     stop_button: int = 1
+    left_label: str = "Left drive"
+    right_label: str = "Right drive"
     left_forward_min: float = 0.0
     left_reverse_min: float = 0.0
     right_forward_min: float = 0.0
     right_reverse_min: float = 0.0
 
     def validate(self):
+        for label in (self.left_label, self.right_label):
+            if not isinstance(label, str) or not label.strip() or len(label) > 28 or any(ord(c) < 32 for c in label):
+                raise ValueError("Motor labels must be 1–28 printable characters")
         ip = ipaddress.IPv4Address(self.host)
         if ip.is_multicast or ip.is_unspecified or int(ip) == 0xffffffff:
             raise ValueError("Use a unicast robot IPv4 address")
@@ -151,19 +156,24 @@ class Calibration:
         self.last_tick = None
         self.started = None
         self.level = 0.0
+        self.fixed_value = None
         self.reason = "Select a motor and direction, then hold the test button"
 
-    def start(self, now, channel, ceiling):
+    def start(self, now, channel, ceiling, *, fixed_value=None):
         if channel not in range(4) or not math.isfinite(ceiling) or not 0 < ceiling <= 1:
             raise ValueError("Invalid calibration channel or ceiling")
+        if fixed_value is not None and (not math.isfinite(fixed_value) or not 0 < fixed_value <= ceiling):
+            raise ValueError("Test value must be above zero and at or below the ceiling")
         self.channel = channel
         self.ceiling = ceiling
+        self.fixed_value = fixed_value
         self.running = True
         self.output = (0.0, 0.0)
         self.candidate = None
         self.level = 0.0
         self.last_tick = self.started = now
-        self.reason = "Testing — release as soon as the motor begins spinning"
+        self.reason = ("Testing selected value — release to stop" if fixed_value is not None else
+                       "Finding start — release as soon as the motor begins spinning")
 
     def stop(self, reason, *, capture=False):
         self.candidate = (self.channel, abs(self.output[self.channel // 2])) if (
@@ -182,9 +192,11 @@ class Calibration:
             return self.stop("Test interrupted — neutral; release and start again")
         if not held:
             return self.stop("Released — neutral", capture=True)
-        if now - self.started >= 20:
-            return self.stop("20-second test limit — neutral")
-        self.level = min(self.ceiling, self.level + min(dt, .05) * .05)
+        limit = 5 if self.fixed_value is not None else 20
+        if now - self.started >= limit:
+            return self.stop(f"{limit}-second test limit — neutral")
+        self.level = self.fixed_value if self.fixed_value is not None else min(
+            self.ceiling, self.level + min(dt, .05) * .05)
         # Record exactly what the two-decimal legacy packet can transmit.
         value = min(math.floor(self.ceiling * 100 + 1e-8) / 100, float(f"{self.level:.2f}"))
         result = [0.0, 0.0]
