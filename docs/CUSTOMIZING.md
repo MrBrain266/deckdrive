@@ -12,7 +12,7 @@ DeckDrive is currently a two-output, center-neutral robot controller. Start with
 | Different controller | `inputs.py` | Fresh polling, disconnect handling and explicit E-stop mapping |
 | More motor channels | New profile/control model and transport adapter | Matching receiver packet parser, channel mapping and onboard watchdog; never silently append fields to legacy packets |
 | Different ESC / servo | New validated output model | Document neutral, direction and range; do not assume bipolar ESC values fit position servos |
-| Live video | `camera.py` and `camera_backend.py` isolated decoder process | Never block the 20 Hz control timer; bounded latest-frame mailbox, nonblocking GUI read; camera faults disarm/disable UDP |
+| Live video | `camera.py` and `camera_backend.py` isolated decoder process | Never block the 20 Hz control timer; bounded latest-frame mailbox, nonblocking GUI read; camera faults disarm but retain enabled UDP neutral; retries must not block controls |
 | Verified connection / telemetry | Separate receiver and protocol version | Require actual acknowledgements; UDP send success is not a connection confirmation |
 
 Keep the legacy adapter selectable for existing robots. Profile labels describe output roles; they do not rewire motors. The current twin-thruster preset is only a starting point for two independent reversible channels and does not implement depth or attitude control.

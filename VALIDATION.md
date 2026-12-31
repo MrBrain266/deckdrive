@@ -1,6 +1,10 @@
 # Validation — v0.4.3
 
-## Local camera integration
+## Camera recovery
+
+86 automated tests passed on Windows after Step 1. New tests cover three-second retry timing/repetition, recovery, cancellation/credential release, neutral on every 50 ms drive tick after loss, and fresh-centered deliberate re-arm. The synthetic localhost RTSP test also verifies that the real Qt timer continues sending mocked neutral packets after a stall. Calibration cannot restart while the active camera lacks fresh video. No physical robot or camera was contacted. Retry behavior and actual stopping remain hardware-unverified.
+
+## Earlier local camera integration
 
 Executed on Windows with Python 3.12.16, PySide6 6.12.1, pygame-ce 2.5.9 and PyAV 16.1.0: **82 automated tests passed**. The original 70 tests remain passing. Added checks cover credential escaping/non-persistence, bounded latest-frame delivery, nonblocking reads, camera connect/disconnect/failure stops, sanitized errors, timeout and shutdown.
 
@@ -36,7 +40,7 @@ The installed ESP32 firmware was not changed or flashed. The new exported firmwa
 
 ## Current limits
 
-All presets control only two independent center-neutral signed outputs. No weapon control, additional actuator channels, depth/attitude control or telemetry is implemented. Local RTSP video is implemented but physical Tapo/Deck playback is unverified. UDP has no acknowledgements, sequence numbers or receiver-side latched stop; outgoing sends cannot establish robot reception. Robot-only network recovery may resume commands while the sender remains armed; camera session failure now disables live UDP. A crashed/frozen sender or lost link relies on the onboard watchdog. Calibration observes no motion automatically; the operator must assess results.
+All presets control only two independent center-neutral signed outputs. No weapon control, additional actuator channels, depth/attitude control or telemetry is implemented. Local RTSP video is implemented but physical Tapo/Deck playback is unverified. UDP has no acknowledgements, sequence numbers or receiver-side latched stop; outgoing sends cannot establish robot reception. Robot-only network recovery may resume commands while the sender remains armed; camera session failure disarms and retains already-enabled UDP neutral during retries. A crashed/frozen sender or lost link relies on the onboard watchdog. Calibration observes no motion automatically; the operator must assess results.
 
 ## Wiring editor and live input map
 

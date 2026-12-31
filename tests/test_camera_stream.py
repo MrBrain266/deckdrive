@@ -150,7 +150,14 @@ class LocalStreamTests(unittest.TestCase):
                 time.sleep(.005)
             self.assertIsNone(w.camera.session)
             self.assertTrue(w.camera.view.image.isNull())
-            self.assertTrue(transport.closed)
+            self.assertFalse(transport.closed)
+            count = len(transport.sent)
+            deadline = time.monotonic() + .3
+            while time.monotonic() < deadline:
+                self.app.processEvents()
+                time.sleep(.005)
+            self.assertGreaterEqual(len(transport.sent) - count, 4)
+            self.assertTrue(all(packet == (0, 0) for packet in transport.sent[count:]))
             self.assertFalse(w.drive.armed)
             deadline = time.monotonic() + 2
             while not session.finished() and time.monotonic() < deadline:

@@ -71,7 +71,7 @@ class CameraDialog(QDialog):
             form.addRow(label, field)
         layout.addLayout(form)
         layout.addWidget(QLabel("Only the address and quality are saved on this device.\n"
-                               "Re-enter the camera account when connecting. No automatic reconnect."))
+                               "The account stays in memory for automatic retries until you disconnect."))
         self.error = QLabel()
         self.error.setWordWrap(True)
         layout.addWidget(self.error)
@@ -95,12 +95,16 @@ class CameraDialog(QDialog):
 
 class CameraPane(QFrame):
     safety_requested = Signal(str)
+    video_lost = Signal(str)
 
     def __init__(self, settings_path=None, session_factory=CameraSession):
         super().__init__()
         self.settings_path = Path(settings_path) if settings_path else None
         self.session_factory = session_factory
         self.session = None
+        self.active_config = None
+        self.retry_at = None
+        self.reconnecting = False
         self.retiring = []
         self.sequence = 0
         self.last_frame = None
@@ -164,31 +168,49 @@ class CameraPane(QFrame):
         dialog.username.clear()
         dialog.deleteLater()
 
-    def stop_session(self):
+    def stop_session(self, *, cancel=True):
         if self.session:
             self.session.close()
             self.retiring.append(self.session)
             self.session = None
         self.sequence, self.last_frame, self.started = 0, None, None
-        self.disconnect_button.setEnabled(False)
+        if cancel:
+            self.active_config = None
+            self.retry_at = None
+            self.reconnecting = False
+        self.disconnect_button.setEnabled(self.active_config is not None)
 
     def connect_camera(self, config):
         self.safety_requested.emit("Camera connection changed — live UDP disabled")
         self.stop_session()
         try:
             config.validate()
-            self.session = self.session_factory()
-            self.session.start(config)
-        except Exception:
-            self.stop_session()
-            self.status.setText("CAMERA • could not start")
-            self.view.clear("Check the camera address/account and installed camera dependency.")
+        except ValueError:
+            self.status.setText("CAMERA • invalid settings")
+            self.view.clear("Check the camera address/account and video quality.")
             return
+        self.active_config = config
         saved = self.save_settings(config)
-        self.started = time.monotonic()
-        self.status.setText("CAMERA • connecting" + (" • address not saved" if not saved else ""))
-        self.view.clear("Connecting to local video…")
+        self.start_attempt()
+        if not saved:
+            self.status.setText(self.status.text() + " • address not saved")
+
+    def start_attempt(self):
+        self.retry_at = None
         self.disconnect_button.setEnabled(True)
+        try:
+            self.session = self.session_factory()
+            self.session.start(self.active_config)
+        except Exception:
+            self.fail("Check the camera address/account and installed camera dependency.")
+            return
+        self.started = time.monotonic()
+        self.status.setText("CAMERA • reconnecting" if self.reconnecting else "CAMERA • connecting")
+        self.view.clear("Reconnecting to local video…" if self.reconnecting else "Connecting to local video…")
+
+    def awaiting_video(self):
+        return self.active_config is not None and (
+            self.last_frame is None or time.monotonic() - self.last_frame > 1.0)
 
     def disconnect_camera(self):
         self.safety_requested.emit("Camera disconnected — live UDP disabled")
@@ -197,16 +219,20 @@ class CameraPane(QFrame):
         self.view.clear("No camera connected")
 
     def fail(self, message):
-        self.safety_requested.emit("Camera video unavailable — live UDP disabled")
-        self.stop_session()
-        self.status.setText("CAMERA • video unavailable")
-        self.view.clear(message + "\nUse Camera setup to reconnect.")
+        self.video_lost.emit("Camera video unavailable — disarmed; reconnecting")
+        self.stop_session(cancel=False)
+        self.reconnecting = True
+        self.retry_at = time.monotonic() + 3.0
+        self.status.setText("CAMERA • reconnecting")
+        self.view.clear(message + "\nRetrying in 3 seconds. Disconnect cancels retries.")
 
     def poll(self):
         self.retiring = [session for session in self.retiring if not session.reap()]
-        if not self.session:
-            return
         now = time.monotonic()
+        if not self.session:
+            if self.retry_at is not None and now >= self.retry_at and not self.retiring:
+                self.start_attempt()
+            return
         state = self.session.mailbox.status.value
         if state == MISSING_BACKEND:
             self.fail("Camera playback needs the updated app dependencies. See README → Camera setup.")
@@ -225,6 +251,7 @@ class CameraPane(QFrame):
                 self.fail("Video stalled. Previous image hidden.")
                 return
             self.sequence, self.last_frame = sequence, timestamp
+            self.reconnecting = False
             self.view.image = QImage(pixels, width, height, width * 3, QImage.Format.Format_RGB888).copy()
             self.view.update()
             self.status.setText("CAMERA • receiving video • delay unmeasured")

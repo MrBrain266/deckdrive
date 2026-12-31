@@ -91,10 +91,11 @@ class CameraGuiTests(unittest.TestCase):
             pane.poll()
         self.assertTrue(pane.view.image.isNull())
         self.assertTrue(old.closed)
-        self.assertTrue(transport.closed)
+        self.assertFalse(transport.closed)
         self.assertFalse(self.window.drive.armed)
         self.assertIsNone(pane.session)
-        pane.poll()
+        with patch("deckdrive.camera.time.monotonic", return_value=12):
+            pane.poll()
         self.assertIsNone(pane.session)
 
     def test_backend_faults_stop_without_exposing_account(self):
@@ -103,7 +104,7 @@ class CameraGuiTests(unittest.TestCase):
             transport = self.arm()
             pane.session.mailbox.status.value = state
             pane.poll()
-            self.assertTrue(transport.closed)
+            self.assertFalse(transport.closed)
             self.assertTrue(pane.view.image.isNull())
             self.assertNotIn("test-password", pane.view.message)
             self.assertIsNone(pane.session)
@@ -147,3 +148,83 @@ class CameraGuiTests(unittest.TestCase):
             pane.connect_camera(CameraConfig("127.0.0.1", "u", "p"))
         self.assertNotIn("SECRET", pane.view.message)
         self.assertIsNone(pane.session)
+        self.assertIsNotNone(pane.retry_at)
+
+    def test_retries_every_three_seconds_until_fresh_video(self):
+        pane = self.connect()
+        with patch("deckdrive.camera.time.monotonic", return_value=10):
+            pane.session.mailbox.status.value = FAILED
+            pane.poll()
+        for start in (13, 16, 19):
+            with patch("deckdrive.camera.time.monotonic", return_value=start - .01):
+                pane.poll()
+            self.assertIsNone(pane.session)
+            with patch("deckdrive.camera.time.monotonic", return_value=start):
+                pane.poll()
+            self.assertIsNotNone(pane.session)
+            self.assertIn("reconnecting", pane.status.text())
+            with patch("deckdrive.camera.time.monotonic", return_value=start):
+                if start < 19:
+                    pane.session.mailbox.status.value = FAILED
+                else:
+                    pane.session.mailbox.publish(b"\x00\x00\x00", 1, 1, start)
+                pane.poll()
+        self.assertFalse(pane.reconnecting)
+        self.assertIsNone(pane.retry_at)
+        self.assertFalse(pane.view.image.isNull())
+
+    def test_close_cancels_retry_and_forgets_session_account(self):
+        for close in (self.window.camera.disconnect_camera, self.window.camera.shutdown):
+            pane = self.connect()
+            pane.fail("Simulated loss")
+            deadline = pane.retry_at
+            close()
+            with patch("deckdrive.camera.time.monotonic", return_value=deadline + 10):
+                pane.poll()
+            self.assertIsNone(pane.session)
+            self.assertIsNone(pane.active_config)
+            self.assertIsNone(pane.retry_at)
+            self.assertFalse(pane.disconnect_button.isEnabled())
+
+    def test_loss_keeps_20hz_neutral_and_recovery_requires_manual_centered_arm(self):
+        pane = self.connect()
+        w = self.window
+        tx = self.arm()
+        w.input.axes = (.8, -.8)
+        with patch("deckdrive.camera.time.monotonic", return_value=10):
+            pane.fail("Simulated loss")
+        count = len(tx.sent)
+        with patch.object(w, "isActiveWindow", return_value=True):
+            for i in range(1, 61):
+                with patch("deckdrive.app.time.monotonic", return_value=10 + i * .05):
+                    w.tick()
+            self.assertEqual(tx.sent[count:], [(0, 0)] * 60)
+            self.assertEqual(w.timer.interval(), 50)
+            self.assertIs(w.transport, tx)
+            self.assertFalse(tx.closed)
+            with patch("deckdrive.app.time.monotonic", return_value=13):
+                w.arm()
+                self.assertFalse(w.drive.armed)
+                pane.session.mailbox.publish(b"\x00\x00\x00", 1, 1, 13)
+                pane.poll()
+                w.arm()
+                self.assertFalse(w.drive.armed)
+            w.input.axes = (0, 0)
+            for i in range(1, 13):
+                with patch("deckdrive.app.time.monotonic", return_value=13 + i * .05):
+                    w.tick()
+                    self.assertFalse(w.drive.armed)
+            with patch("deckdrive.app.time.monotonic", return_value=13.61):
+                w.arm()
+            self.assertTrue(w.drive.armed)
+            self.assertEqual(w.drive.output, (0, 0))
+
+    def test_fault_does_not_enable_udp_and_cancels_calibration(self):
+        pane = self.connect()
+        self.window.calibration.running = True
+        pane.fail("Simulated loss")
+        self.assertIsNone(self.window.transport)
+        self.assertFalse(self.window.calibration.running)
+        self.window.start_calibration()
+        self.assertFalse(self.window.calibration.running)
+        self.assertIn("camera video", self.window.cal_message.text())

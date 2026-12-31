@@ -83,6 +83,7 @@ class Window(QMainWindow):
             "Robot holds motor settings; Calibration helps find when they begin turning. Start in preview before driving."))
         self.camera = CameraPane(self.store.path.with_name("camera.json"))
         self.camera.safety_requested.connect(self.camera_changed)
+        self.camera.video_lost.connect(self.stop)
         dash.addWidget(self.camera, 1)
         self.connection = QLabel("Robot reception: unknown • legacy UDP has no acknowledgement")
         self.connection.setWordWrap(True)
@@ -354,6 +355,8 @@ class Window(QMainWindow):
     def start_calibration(self, *, fixed=False):
         self.stop("Calibration — normal drive disarmed")
         try:
+            if self.camera.awaiting_video():
+                raise ValueError("Wait for camera video before starting calibration")
             # Threshold edits can be pending, but all other settings must match.
             pending = self.read_fields()
             if any(getattr(pending, k) != getattr(self.profile, k)
@@ -612,6 +615,10 @@ class Window(QMainWindow):
 
     def arm(self):
         try:
+            self.camera.poll()
+            if self.camera.awaiting_video():
+                self.stop("Wait for camera video, then center sticks and arm")
+                return
             if self.read_fields() != self.profile:
                 self.stop("Apply settings before arming")
                 return
