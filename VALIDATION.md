@@ -1,4 +1,14 @@
-# Validation — v0.4.2
+# Validation — v0.4.3
+
+## Local camera integration
+
+Executed on Windows with Python 3.12.16, PySide6 6.12.1, pygame-ce 2.5.9 and PyAV 16.1.0: **82 automated tests passed**. The original 70 tests remain passing. Added checks cover credential escaping/non-persistence, bounded latest-frame delivery, nonblocking reads, camera connect/disconnect/failure stops, sanitized errors, timeout and shutdown.
+
+A real spawned decoder received synthetic H.264 over RTSP/TCP from a localhost test server while the Qt control timer continued ticking. Pausing the stream cleared the image, disabled the mocked motor transport and terminated the camera worker. Tests never contacted a physical camera or robot. Drive and camera setup were rendered and inspected at 1280×800 (dialog 540×401).
+
+Still unverified: SteamOS dependency installation, actual Tapo C207 authentication/playback, end-to-end video latency, physical disconnect behavior and offline ESP32 access-point capacity. The user reports initial Tapo setup complete. No camera credentials or network details are stored in project notes. The one-second stale check measures decoded frame arrival, not sensor capture age.
+
+## Earlier verification
 
 Executed on Windows with Python 3.12.16, PySide6 6.12.1 and **pygame-ce 2.5.9**. Original pygame was removed before testing. No commands were sent to a physical robot.
 
@@ -26,7 +36,7 @@ The installed ESP32 firmware was not changed or flashed. The new exported firmwa
 
 ## Current limits
 
-All presets control only two independent center-neutral signed outputs. No weapon control, additional actuator channels, depth/attitude control, live video or telemetry is implemented. The camera bay is a placeholder. UDP has no acknowledgements, sequence numbers or receiver-side latched stop; outgoing sends cannot establish robot reception. Network recovery may resume commands while the sender remains armed. A crashed/frozen sender or lost link relies on the onboard watchdog. Calibration observes no motion automatically; the operator must assess results.
+All presets control only two independent center-neutral signed outputs. No weapon control, additional actuator channels, depth/attitude control or telemetry is implemented. Local RTSP video is implemented but physical Tapo/Deck playback is unverified. UDP has no acknowledgements, sequence numbers or receiver-side latched stop; outgoing sends cannot establish robot reception. Robot-only network recovery may resume commands while the sender remains armed; camera session failure now disables live UDP. A crashed/frozen sender or lost link relies on the onboard watchdog. Calibration observes no motion automatically; the operator must assess results.
 
 ## Wiring editor and live input map
 

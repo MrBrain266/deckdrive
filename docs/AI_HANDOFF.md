@@ -1,5 +1,7 @@
 # Give an AI assistant a useful DeckDrive task
 
+Read root [PROJECT.md](../PROJECT.md) for the current concise status and next step. Keep it and affected Mote project entries synchronized after changes, decisions and completed tasks; use current Mote versions and report the GitHub commit hash.
+
 Attach the repository or grant the assistant access to your fork. Supply your working sender and receiver code as well. A public repository link alone will not grant access to a private repository.
 
 Copy and fill in this request for ChatGPT, Claude or another coding assistant:

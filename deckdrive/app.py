@@ -81,7 +81,8 @@ class Window(QMainWindow):
         self.tabs.addTab(dashboard, "Drive")
         dash.addWidget(label("New here? Select a controller below, then check its inputs in Controls.\n"
             "Robot holds motor settings; Calibration helps find when they begin turning. Start in preview before driving."))
-        self.camera = CameraPane()
+        self.camera = CameraPane(self.store.path.with_name("camera.json"))
+        self.camera.safety_requested.connect(self.camera_changed)
         dash.addWidget(self.camera, 1)
         self.connection = QLabel("Robot reception: unknown • legacy UDP has no acknowledgement")
         self.connection.setWordWrap(True)
@@ -171,6 +172,10 @@ class Window(QMainWindow):
         self.disable_network()
         self.stop("Wiring editor — live UDP disabled")
         WiringDialog(self).exec()
+
+    def camera_changed(self, reason):
+        self.disable_network()
+        self.stop(reason)
 
     def open_input_map(self):
         self.disable_network()
@@ -716,6 +721,7 @@ class Window(QMainWindow):
         self.stop("EXIT — neutral commanded")
         self.disable_network()
         self.input.close()
+        self.camera.shutdown()
 
     def closeEvent(self, event):
         self.shutdown()

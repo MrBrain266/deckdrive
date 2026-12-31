@@ -1,6 +1,6 @@
-# DeckDrive — v0.4.2
+# DeckDrive — v0.4.3
 
-A Steam Deck-first Python/PySide6 dashboard for your existing two-motor ESP32 robot. Linux and Windows launchers are included. Live video is a future module; the camera bay is a placeholder.
+A Steam Deck-first Python/PySide6 dashboard for your existing two-motor ESP32 robot. Linux and Windows launchers are included. The Drive page now includes local Tapo RTSP video; physical Steam Deck/Tapo playback is awaiting user testing.
 
 <img src="deckdrive/assets/deckdrive-logo.png" alt="DeckDrive logo" width="128">
 
@@ -24,7 +24,7 @@ The current build now uses the visual direction of the Robot Builder concept, wi
 
 | Page | What you can do now |
 |---|---|
-| Drive | Camera placeholder, commanded outputs, controller selection and optional diagnostics |
+| Drive | Local camera setup/video, commanded outputs, controller selection and optional diagnostics |
 | Robot | Select either motor card, rename it, invert it, adjust its minimums, or open calibration |
 | Controls | Inspect input and edit motor axis mappings, E-stop button, deadzone, maximum command and ramp |
 | Setup | Load/save profiles, create presets, edit the robot address and enable/disable UDP |
@@ -39,6 +39,30 @@ Robot cards represent the two drive channels. The new **Add motors / edit GPIO w
 Independent extra channels, position servos, C5 boards, gyro and trackpad assignments remain future work. Existing two-motor operation needs no firmware update. Deploying changed wiring requires compiling and flashing the exported sketch.
 
 Screenshots of the actual app: [Robot](robot.png), [Controls](controls.png), [Setup](setup.png).
+
+## Camera setup — test directly in DeckDrive
+
+No separate VLC installation is needed. Close DeckDrive and update the app from the private repository using your existing ZIP or Git workflow. Preserve your existing `.venv` and profiles. In the app folder on the Deck, install the updated requirements and launch preview:
+
+```bash
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m deckdrive --preview
+```
+
+This installs PyAV's binary decoder alongside the existing dependencies; initial installation needs internet. PyAV/FFmpeg retain their own licenses, separate from DeckDrive's MIT license. Camera playback also works in preview; motor UDP stays unavailable there.
+
+1. Complete initial setup in the Tapo phone app. Open **Camera settings → Advanced Settings → Camera Account** and create the separate local camera account (not your TP-Link cloud login).
+2. Find the camera address in **Camera settings → Device Info**. Connect the Deck and camera to the same local network. Leave automatic addressing enabled for initial setup.
+3. In DeckDrive's **Drive** page, choose **Camera setup**, enter the camera address and local account, leave **Standard** selected, and choose **Connect camera**.
+4. Check that the image updates when you move something in view. Then test disconnect/reconnect and observe delay on the actual Deck. No physical camera or Deck has been verified by the automated tests.
+
+The app uses Tapo RTSP over TCP on port 554: Standard selects `stream2`, High quality selects `stream1`. The preview fits within 640×360 at up to 15 updates per second; audio, recording and camera pan/tilt control are not included. Only address/quality are saved beside profiles in `camera.json`; the local username/password stay in memory and must be re-entered when reconnecting. Credentials are not printed in errors or passed on the worker's command line. Nothing connects automatically at startup or after a fault.
+
+Opening camera setup, connecting, disconnecting or losing video disarms and disables live motor UDP. A missing decoded frame for over one second clears the old image and stops the camera session; initial connection allows up to eight seconds. After fixing video, deliberately enable UDP and re-arm if you intend to drive. A fresh decoded frame does **not** measure capture-to-display delay or certify safe remote operation.
+
+Local viewing needs a Wi-Fi network, but does not require internet. Your home router is the initial test network. Using the ESP32 access point for both camera and drive traffic is a later hardware test, not a proven configuration; capacity and stability are unverified. A standalone router is another option. After changing networks the camera address may change. Setting a static IP does not create a network.
+
+If no image appears, check the shared local network, camera address and **Camera Account** credentials. If the camera dependency is missing, rerun the installation command above. The app shows sanitized errors rather than authenticated stream URLs. See the [official Tapo local stream guide](https://www.tp-link.com/us/support/faq/2680/).
 
 ## Existing robot compatibility
 
@@ -207,7 +231,7 @@ In **Setup**, choose a starter preset and click **Create new profile from preset
 | Preset | Current scope |
 |---|---|
 | Battle bot • drive only | Independent left/right drive; no weapon controls |
-| Camera rover | Two wheel/track outputs, gentler ramp; video still planned |
+| Camera rover | Two wheel/track outputs, gentler ramp; optional local Tapo video |
 | Twin thruster • surface test | Port/starboard reversible outputs; no depth control or underwater Wi-Fi assumption |
 | Custom two-channel | Name Motor A/B for your hardware, assign separate axes and inversion |
 
@@ -241,9 +265,10 @@ Modules:
 - `transport.py`: exact legacy packet format, nonblocking UDP and neutral-on-close.
 - `app.py`: dashboard, settings, 20 Hz control timer and lifecycle handling.
 - `presets.py`: conservative templates for the existing two signed channels.
-- `camera.py`: replaceable camera pane; no video capture yet.
+- `camera.py`: local camera setup, live image and stale-feed handling.
+- `camera_backend.py`: isolated RTSP decoder process and bounded latest-frame mailbox.
 
-There is no background sender replaying cached throttle. The Qt timer reads input, computes and sends on one thread. If that thread stalls, packets stop and the onboard timeout takes over. Future camera decode/network work must run separately, hand off only the latest frame to the UI, and never block this control loop. Telemetry should be a separate adapter; do not infer reception from outgoing traffic.
+There is no background sender replaying cached throttle. The Qt timer reads input, computes and sends on one thread. If that thread stalls, packets stop and the onboard timeout takes over. Camera network/decode work runs in a separate process; the GUI reads only the latest frame without waiting for its lock. Telemetry should be a separate adapter; do not infer reception from outgoing traffic.
 
 Dependency guidance follows the [Qt for Python virtual environment instructions](https://doc.qt.io/qtforpython-6/gettingstarted.html). Input polling follows the [pygame joystick documentation](https://www.pygame.org/docs/ref/joystick.html), including event pumping and device instance IDs. SDL background joystick events are enabled because the visible window belongs to Qt; the app independently disarms when its Qt window is inactive.
 
