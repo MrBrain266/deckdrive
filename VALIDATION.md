@@ -1,5 +1,9 @@
 # Validation — v0.4.3
 
+## Camera fullscreen
+
+89 automated tests pass on Windows after both steps. Tests cover tap expand/restore with UDP on/off and armed/disarmed states, unchanged controller mapping and packets during toggles, continued stick output, on-screen/controller/Escape/Space stops, and real page/focus changes still disarming. Normal and expanded layouts were rendered and inspected at 1280×800 with a labeled synthetic frame; armed badge and E-stop remain visible. The offscreen renderer required loading the installed Segoe UI font explicitly; no app layout fix was needed. Physical Steam Deck touch and camera retry behavior remain hardware-unverified.
+
 ## Camera recovery
 
 86 automated tests passed on Windows after Step 1. New tests cover three-second retry timing/repetition, recovery, cancellation/credential release, neutral on every 50 ms drive tick after loss, and fresh-centered deliberate re-arm. The synthetic localhost RTSP test also verifies that the real Qt timer continues sending mocked neutral packets after a stall. Calibration cannot restart while the active camera lacks fresh video. No physical robot or camera was contacted. Retry behavior and actual stopping remain hardware-unverified.

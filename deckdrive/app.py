@@ -79,15 +79,22 @@ class Window(QMainWindow):
         dashboard = QWidget()
         dash = QVBoxLayout(dashboard)
         self.tabs.addTab(dashboard, "Drive")
-        dash.addWidget(label("New here? Select a controller below, then check its inputs in Controls.\n"
-            "Robot holds motor settings; Calibration helps find when they begin turning. Start in preview before driving."))
+        self.drive_intro = label("New here? Select a controller below, then check its inputs in Controls.\n"
+            "Robot holds motor settings; Calibration helps find when they begin turning. Start in preview before driving.")
+        dash.addWidget(self.drive_intro)
         self.camera = CameraPane(self.store.path.with_name("camera.json"))
         self.camera.safety_requested.connect(self.camera_changed)
         self.camera.video_lost.connect(self.stop)
+        self.camera.fullscreen_requested.connect(self.toggle_camera_fullscreen)
+        self.camera_fullscreen = False
         dash.addWidget(self.camera, 1)
+        self.drive_details = QWidget()
+        details = QVBoxLayout(self.drive_details)
+        details.setContentsMargins(0, 0, 0, 0)
+        dash.addWidget(self.drive_details)
         self.connection = QLabel("Robot reception: unknown • legacy UDP has no acknowledgement")
         self.connection.setWordWrap(True)
-        dash.addWidget(self.connection)
+        details.addWidget(self.connection)
         row = QHBoxLayout()
         self.meters = []
         self.command_labels = []
@@ -109,21 +116,21 @@ class Window(QMainWindow):
             self.command_labels.append(command_label)
             row.addLayout(col)
             self.meters.append(meter)
-        dash.addLayout(row)
+        details.addLayout(row)
         self.raw = QLabel("Controller: none selected")
         self.raw.setWordWrap(True)
         self.diagnostics = QCheckBox("Show controller diagnostics")
         self.diagnostics.toggled.connect(self.raw.setVisible)
-        dash.addWidget(self.diagnostics)
+        details.addWidget(self.diagnostics)
         self.raw.hide()
-        dash.addWidget(self.raw)
+        details.addWidget(self.raw)
         controls = QHBoxLayout()
         self.devices = QComboBox()
         controls.addWidget(self.devices, 1)
         refresh = QPushButton("Refresh controllers")
         refresh.clicked.connect(self.refresh_devices)
         controls.addWidget(refresh)
-        dash.addLayout(controls)
+        details.addLayout(controls)
         self.devices.currentIndexChanged.connect(self.select_device)
         self.make_settings()
         self.make_calibration()
@@ -147,7 +154,7 @@ class Window(QMainWindow):
             shortcut = QShortcut(QKeySequence(key), self)
             shortcut.activated.connect(lambda: self.stop("E-STOP — center sticks, then re-arm"))
             self.shortcuts.append(shortcut)
-        self.tabs.currentChanged.connect(lambda _: self.stop("Page changed — disarmed"))
+        self.tabs.currentChanged.connect(self.page_changed)
         QApplication.instance().applicationStateChanged.connect(self.application_state)
         self.update_motor_names()
         self.refresh_devices()
@@ -177,6 +184,22 @@ class Window(QMainWindow):
     def camera_changed(self, reason):
         self.disable_network()
         self.stop(reason)
+
+    def toggle_camera_fullscreen(self):
+        if self.tabs.currentIndex() == 0:
+            self.set_camera_fullscreen(not self.camera_fullscreen)
+
+    def set_camera_fullscreen(self, expanded):
+        # Resize within Drive so real page/focus changes retain their safety stops.
+        self.camera_fullscreen = expanded
+        for widget in (self.drive_intro, self.drive_details, self.tabs.tabBar(), self.settings_message):
+            widget.setVisible(not expanded)
+        self.camera.expand_button.setText("Restore" if expanded else "Expand")
+
+    def page_changed(self, _):
+        if self.camera_fullscreen:
+            self.set_camera_fullscreen(False)
+        self.stop("Page changed — disarmed")
 
     def open_input_map(self):
         self.disable_network()

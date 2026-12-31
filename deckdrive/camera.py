@@ -13,10 +13,15 @@ from .camera_backend import CameraConfig, CameraSession, FAILED, MISSING_BACKEND
 
 
 class VideoView(QWidget):
+    clicked = Signal()
+
     def __init__(self):
         super().__init__()
         self.image = QImage()
         self.message = "No camera connected"
+        self.pressed = False
+        self.setToolTip("Tap video to expand or restore the camera view")
+        self.setAccessibleName("Camera video; tap to expand or restore")
         self.setMinimumSize(160, 80)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
 
@@ -24,6 +29,16 @@ class VideoView(QWidget):
         self.image = QImage()
         self.message = message
         self.update()
+
+    def mousePressEvent(self, event):
+        self.pressed = event.button() == Qt.MouseButton.LeftButton
+        event.accept()
+
+    def mouseReleaseEvent(self, event):
+        if self.pressed and event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint()):
+            self.clicked.emit()
+        self.pressed = False
+        event.accept()
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -96,6 +111,7 @@ class CameraDialog(QDialog):
 class CameraPane(QFrame):
     safety_requested = Signal(str)
     video_lost = Signal(str)
+    fullscreen_requested = Signal()
 
     def __init__(self, settings_path=None, session_factory=CameraSession):
         super().__init__()
@@ -118,6 +134,9 @@ class CameraPane(QFrame):
         row = QHBoxLayout()
         self.status = QLabel("CAMERA • disconnected")
         row.addWidget(self.status, 1)
+        self.expand_button = QPushButton("Expand")
+        self.expand_button.clicked.connect(self.fullscreen_requested.emit)
+        row.addWidget(self.expand_button)
         self.setup_button = QPushButton("Camera setup")
         self.setup_button.clicked.connect(self.open_setup)
         row.addWidget(self.setup_button)
@@ -127,6 +146,7 @@ class CameraPane(QFrame):
         row.addWidget(self.disconnect_button)
         layout.addLayout(row)
         self.view = VideoView()
+        self.view.clicked.connect(self.fullscreen_requested.emit)
         layout.addWidget(self.view, 1)
         self.timer = QTimer(self)
         self.timer.setInterval(67)
