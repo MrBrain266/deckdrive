@@ -8,15 +8,15 @@ Steam Deck-first Windows/Linux robot control using Python/PySide6 and pygame-ce.
 Profiles, limits/deadzone/inversion/smoothing, full/manual hold-to-run calibration, ±0.01 adjustment/retesting, organized pages, controller display/button-label learning, GPIO editing and Arduino export. First-use guidance and guided calibration remain.
 **New:** in-app Tapo camera setup, RTSP/TCP preview, quality selection, disconnect and stale-feed handling. Decode runs in an isolated process with one bounded latest-frame mailbox. Local account credentials are session-only; address/quality are saved locally.
 **82 automated tests passed on Windows**, including synthetic localhost RTSP decoding while the control timer runs, fault/timeout stops and credential handling. Preview launch passed; Drive/setup inspected at 1280×800.
-**Hardware-unverified:** actual Tapo/Deck playback, latency, offline network performance, Deck touch/mappings/disconnects/suspend and motor stopping. Exported firmware remains uncompiled/unflashed/unverified.
+**User-reported:** video plays with low perceived delay but drops when sticks move, sometimes before motor testing; camera/ESP32 use separate batteries. **Hardware-unverified:** dropout cause, measured latency, network reliability and stopping. Exported firmware remains uncompiled/unflashed/unverified.
 
 ## Safety contract
 Preserve legacy 20 Hz UDP: ASCII `left,right`, two decimals, no newline; neutral `0.00,0.00`. Default negative axes 1/3, range −1…+1. Receiver owns >300 ms timeout and 1500 µs neutral. Startup disarmed/network off; arming needs centered fresh input. E-stop/controller/focus/page/settings changes stop and latch; exit sends three neutrals; host gaps ≥200 ms disarm. Never replay cached throttle. Calibration caps: ramp 20 s, retest 5 s; release/fault stops all motors sharing the channel.
 Camera setup/connect/disconnect/failure disables motor UDP and disarms; >1 s without fresh decoded video clears the image. Reconnect/re-arm are manual. Decoded freshness is not measured capture latency. UDP sends do not prove reception or stopping.
 
 ## Last task and next step
-Completed: camera playback directly in DeckDrive; no separate viewer required.
-Next: update the Deck installation and dependencies, open Drive → Camera setup, enter the local Tapo Camera Account, and test video. Then evaluate offline operation through the ESP32 access point versus a standalone router; neither is verified. A local Wi-Fi network is still required, internet is not required for local playback.
+Completed: read-only dropout investigation at 2aa01da; no application code changed. Confirmed false-stale path: a >1 s display-poll gap can close a healthy decoder before reading its fresh frame; reproduced locally.
+Next: isolate input/UI versus live UDP with motor power disconnected; then compare a standalone local network or motor-powered operation as indicated. Shared-network stalls and ESP32 resets/interference are hypotheses, not verified causes. **Planned, for testing:** unbuilt sanitized dropout logging (time, sticks, arm/stream state, frame/loop ages, UDP outcomes and available ESP32 serial).
 
 ## Remaining direction
 Safe Git updater/ZIP migration; component cards for Drivetrain, Camera, Motor and Servo; explicit adapters/tested firmware for independent channels/C5; hold/toggle/multiple actions with conflict handling, constrained scripts later. Portable templates before possible Steam/Workshop. Raspberry Pi camera/trackpads deferred; gyro/rear buttons, rumble and ROG Ally unresolved.
