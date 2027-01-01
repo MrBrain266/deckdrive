@@ -1,5 +1,15 @@
 # Wiring editor and firmware setup
 
+## Standalone two-motor receiver with sequence diagnostics
+
+`firmware/DeckDriveReceiver/DeckDriveReceiver.ino` updates the user's supplied two-motor sketch (GPIO 25/26, Wi-Fi sleep disabled). Keep the existing password locally in place of `CHANGE_ME`. This is separate from the wiring-export template, which remains unchanged.
+
+Accepts both `left,right` and `seq,left,right`; sequence is unsigned decimal 0..4294967295. Increment once per sent packet, wrapping at uint32 maximum. The first sequence establishes a baseline. Forward gaps accumulate as estimated lost packets, including gaps spanning a motor timeout. Duplicates/older packets do not add gaps or move the sequence baseline backward; all valid packets still apply motor values and refresh the timeout exactly as before. A valid legacy packet resets sequence continuity, so send a legacy neutral packet before restarting sequence numbering. Counters are cumulative since boot.
+
+Serial reports one line per second at 115200 baud: `seq_rx=7 lost=5 loss=41.67% legacy_rx=2`. `seq_rx` counts valid sequence-format arrivals; `legacy_rx` separately counts valid legacy arrivals. Loss percentage is `lost / (seq_rx + lost) * 100`, zero before any sequenced arrivals. This is a gap estimate: reordered packets can overestimate loss and duplicate arrivals can dilute it; no gaps before the first or after the last packet can be inferred. Legacy-only traffic has no measurable packet loss. No UDP replies, app sender changes or overlay integration are included.
+
+Motor calculation, 50 Hz PWM, endpoints, deadzone, `delay(10)`, strict `>300 ms` timeout and 1500 µs neutral remain unchanged. The prior 500 ms PWM log is replaced by the one-second packet line. A full serial buffer skips that report instead of waiting. Host C++ execution checks parsing, gaps/wrap, invalid packets, serial backpressure and the 300/301 ms boundary; actual ESP32 compilation and hardware timing remain unverified.
+
 Open **Robot → Add motors / edit GPIO wiring**. Add an ESC motor, name it, choose an unused GPIO and Left or Right drive. Save retains the draft in `hardware-layout.json` beside profiles. This installation-wide wiring project is separate from drive profiles. Saving does not change the board.
 
 Up to eight physical ESC motors share two drive channels. All motors on a channel receive the same command, inversion and calibration. **Calibration moves every motor assigned to that channel.** Independent channels, individually calibrated grouped motors, position servos and C5 support require future work.

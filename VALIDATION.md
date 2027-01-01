@@ -1,5 +1,9 @@
 # Validation — v0.4.3
 
+## Standalone receiver sequence diagnostics
+
+The supplied two-motor receiver is preserved separately in `firmware/DeckDriveReceiver/DeckDriveReceiver.ino`, with sequence parsing/counters and a one-second serial report. Host C++ execution tests the actual sketch using Arduino/Wi-Fi/servo stubs: legacy and sequence inputs, range/format rejection, gaps across timeout, duplicates/reordering, uint32 wrap, serial formatting/backpressure, unchanged delay and 300/301 ms timeout with 1500 µs output. Uses optional clang++, g++ or ziglang for host tests. No ESP32 compilation, flashing or hardware timing verification; the wiring-export template and app sender are unchanged.
+
 ## Rest and camera display follow-up
 
 2027-01-01: **125 Windows tests run: 124 passed, 0 failures, 1 skipped** (actual POSIX 0600 enforcement, requiring Linux/SteamOS). Entrypoint smoke test passed. Drive, expanded video and Setup inspected at 1280×800 with E-stop visible; camera dialog remains 540×441.
