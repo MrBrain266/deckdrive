@@ -1,5 +1,15 @@
 # Validation — v0.4.3
 
+## Rest and camera display follow-up
+
+2027-01-01: **125 Windows tests run: 124 passed, 0 failures, 1 skipped** (actual POSIX 0600 enforcement, requiring Linux/SteamOS). Entrypoint smoke test passed. Drive, expanded video and Setup inspected at 1280×800 with E-stop visible; camera dialog remains 540×441.
+
+Added native preset save/recall without absolute position support, owned-token reuse, unsupported/unconfirmed/missing preset errors, default absolute-space fallback, failed local save and successful readback-then-recall tests. The real onvif-python 0.4.7 client serializes GetNode/SetPreset/GetPresets/GotoPreset against localhost. Existing no-repeat, Stop, motor-isolation and privacy checks still pass.
+
+Display tests cover old-profile defaults (overlay on, Standard), validation, persistence without saving pending motor edits, profile switching, unchanged drive instance/armed state/output/UDP packets with overlay and quality changes, deferred reconnect application and measured display FPS. Both bounded mailbox sizes are checked. A real spawned decoder receives synthetic 1280×720 H.264 over localhost RTSP while the Qt control timer runs. Standard's existing real-stream test also passes. No physical hardware contacted.
+
+User reported the previous absolute-space Set rest error on C207. The new native-preset path is software-tested but **unverified on hardware**. Deck input, rest repeatability, Stop delivery, both quality modes/performance, overlay usability and Linux credential storage remain unverified. RTT/loss cannot be measured by the no-reply legacy protocol; the overlay is an honest unavailable indicator and README proposes a separate diagnostic echo endpoint. No receiver changes or telemetry measurement were implemented. Published C207 documentation does not establish an ONVIF spotlight command; actual capability discovery is pending, so no light toggle exists to exercise and automatic night vision is unchanged. All feature labels stay unverified until Deck testing.
+
 ## Camera pan/tilt and saved login
 
 2027-01-01: **114 tests run on Windows: 113 passed, 0 failures, 1 skipped**. The skipped test checks actual POSIX `0600` permission enforcement; Linux/SteamOS was unavailable. A separate Windows test verifies chmod is requested before writing secret bytes. The original 89 tests remain passing.

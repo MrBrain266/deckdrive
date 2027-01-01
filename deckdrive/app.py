@@ -3,6 +3,7 @@ from pathlib import Path
 import signal
 import sys
 import time
+from dataclasses import replace
 
 from PySide6.QtCore import Qt, QTimer, QStandardPaths
 from PySide6.QtGui import QKeySequence, QShortcut, QIcon, QPixmap
@@ -83,6 +84,7 @@ class Window(QMainWindow):
             "Robot holds motor settings; Calibration helps find when they begin turning. Start in preview before driving.")
         dash.addWidget(self.drive_intro)
         self.camera = CameraPane(self.store.path.with_name("camera.json"))
+        self.camera.display_settings(self.profile.link_overlay, self.profile.camera_quality)
         self.camera.safety_requested.connect(self.camera_changed)
         self.camera.video_lost.connect(self.stop)
         self.camera.fullscreen_requested.connect(self.toggle_camera_fullscreen)
@@ -473,7 +475,7 @@ class Window(QMainWindow):
         self.refresh_calibration_values()
 
     def read_fields(self):
-        data = {}
+        data = {"link_overlay": self.profile.link_overlay, "camera_quality": self.profile.camera_quality}
         for key, widget in self.fields.items():
             if isinstance(widget, QCheckBox):
                 data[key] = widget.isChecked()
@@ -482,6 +484,15 @@ class Window(QMainWindow):
             else:
                 data[key] = widget.value()
         return Profile(**data).validate()
+
+    def camera_display_edited(self, *_):
+        changes = dict(link_overlay=self.link_overlay.isChecked(), camera_quality=self.camera_quality.currentData())
+        self.profile = replace(self.profile, **changes).validate()
+        self.drive.profile = self.profile
+        # Save only these settings; pending motor edits still require their existing Apply flow.
+        self.store.profiles[self.store.selected] = replace(self.store.profiles[self.store.selected], **changes)
+        self.camera.display_settings(self.profile.link_overlay, self.profile.camera_quality)
+        self.persist()
 
     def apply_settings(self):
         self.disable_network()
@@ -504,6 +515,13 @@ class Window(QMainWindow):
         self.stop("Profile changed — disarmed")
         self.store.selected = self.profile_names.currentText()
         self.profile = self.store.profiles[self.store.selected]
+        for widget in (self.link_overlay, self.camera_quality):
+            widget.blockSignals(True)
+        self.link_overlay.setChecked(self.profile.link_overlay)
+        self.camera_quality.setCurrentIndex(self.camera_quality.findData(self.profile.camera_quality))
+        for widget in (self.link_overlay, self.camera_quality):
+            widget.blockSignals(False)
+        self.camera.display_settings(self.profile.link_overlay, self.profile.camera_quality)
         for key, widget in self.fields.items():
             value = getattr(self.profile, key)
             widget.blockSignals(True)

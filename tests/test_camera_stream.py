@@ -13,7 +13,8 @@ import test_gui
 
 
 class LocalCamera:
-    def __init__(self):
+    def __init__(self, width=320, height=180, fps=15):
+        self.width, self.height, self.fps = width, height, fps
         self.server = socket.socket()
         self.server.bind(("127.0.0.1", 0))
         self.port = self.server.getsockname()[1]
@@ -87,10 +88,10 @@ class LocalCamera:
 
     def send_video(self):
         encoder = av.CodecContext.create("libx264", "w")
-        encoder.width, encoder.height = 320, 180
+        encoder.width, encoder.height = self.width, self.height
         encoder.pix_fmt = "yuv420p"
-        encoder.time_base = Fraction(1, 15)
-        encoder.framerate = Fraction(15, 1)
+        encoder.time_base = Fraction(1, self.fps)
+        encoder.framerate = Fraction(self.fps, 1)
         encoder.options = {"preset": "ultrafast", "tune": "zerolatency", "x264-params": "keyint=15:repeat-headers=1"}
         sequence = 0
         for index in range(300):
@@ -99,7 +100,7 @@ class LocalCamera:
             if self.pause.is_set():
                 self.stopped.wait(.05)
                 continue
-            frame = av.VideoFrame(320, 180, "yuv420p")
+            frame = av.VideoFrame(self.width, self.height, "yuv420p")
             # Synthetic moving brightness, no media or camera footage.
             for plane, value in zip(frame.planes, (60 + index % 140, 100, 170)):
                 plane.update(bytes([value]) * plane.buffer_size)
@@ -115,16 +116,37 @@ class LocalCamera:
                             for i, part in enumerate(fragments)]
                     for i, payload in enumerate(payloads):
                         marker = nal_index == len(units)-1 and i == len(payloads)-1
-                        rtp = struct.pack("!BBHII", 128, 96 | (128 if marker else 0), sequence % 65536, index * 6000, 123) + payload
+                        rtp = struct.pack("!BBHII", 128, 96 | (128 if marker else 0), sequence % 65536, index * (90000 // self.fps), 123) + payload
                         sequence += 1
                         self.client.sendall(b"$\x00" + struct.pack("!H", len(rtp)) + rtp)
-            self.stopped.wait(1 / 15)
+            self.stopped.wait(1 / self.fps)
 
 
 class LocalStreamTests(unittest.TestCase):
     setUpClass = classmethod(test_gui.GuiTests.setUpClass.__func__)
     setUp = test_gui.GuiTests.setUp
     tearDown = test_gui.GuiTests.tearDown
+
+    def test_higher_real_decode_and_display_fps_with_control_timer(self):
+        w = self.window
+        w.camera.display_settings(True, "higher")
+        with LocalCamera(1280, 720, 30) as camera:
+            w.camera.connect_camera(CameraConfig("127.0.0.1", "test", "test", port=camera.port))
+            ticks = []
+            w.timer.timeout.connect(lambda: ticks.append(time.monotonic()))
+            w.timer.start(50)
+            deadline = time.monotonic() + 7
+            while w.camera.display_fps == 0 and w.camera.session and time.monotonic() < deadline:
+                self.app.processEvents()
+                time.sleep(.005)
+            self.assertEqual(w.camera.view.image.size().toTuple(), (1280, 720))
+            self.assertGreater(w.camera.display_fps, 0)
+            self.assertGreater(len(ticks), 5)
+            self.assertIsNone(w.transport)
+            self.assertFalse(w.drive.armed)
+            self.assertEqual(w.drive.output, (0, 0))
+            w.camera.disconnect_camera()
+            self.assertIsNone(camera.error)
 
     def test_real_decode_keeps_control_timer_running_and_stall_disarms(self):
         w = self.window

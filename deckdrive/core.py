@@ -26,8 +26,12 @@ class Profile:
     left_reverse_min: float = 0.0
     right_forward_min: float = 0.0
     right_reverse_min: float = 0.0
+    link_overlay: bool = True
+    camera_quality: str = "standard"
 
     def validate(self):
+        if type(self.link_overlay) is not bool or self.camera_quality not in ("standard", "higher"):
+            raise ValueError("Invalid camera display settings")
         for label in (self.left_label, self.right_label):
             if not isinstance(label, str) or not label.strip() or len(label) > 28 or any(ord(c) < 32 for c in label):
                 raise ValueError("Motor labels must be 1–28 printable characters")

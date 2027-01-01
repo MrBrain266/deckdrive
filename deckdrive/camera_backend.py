@@ -9,6 +9,7 @@ from urllib.parse import quote
 
 WIDTH, HEIGHT = 640, 360
 FRAME_BYTES = WIDTH * HEIGHT * 3
+QUALITY = {"standard": (640, 360, 15), "higher": (1280, 720, 30)}
 OPENING, STREAMING, FAILED, MISSING_BACKEND, ENDED = range(5)
 
 
@@ -19,8 +20,11 @@ class CameraConfig:
     password: str = field(repr=False)
     stream: str = "stream2"
     port: int = 554
+    quality: str = "standard"
 
     def validate(self):
+        if self.quality not in QUALITY:
+            raise ValueError("Choose Standard or Higher video quality.")
         # Accept only an address, never a URL, file path or embedded credentials.
         host = self.host.strip()
         try:
@@ -48,14 +52,15 @@ class CameraConfig:
 
 class FrameMailbox:
     """One fixed-size RGB frame. The GUI never waits for the worker's lock."""
-    def __init__(self, context):
-        self.pixels = context.RawArray("B", FRAME_BYTES)
+    def __init__(self, context, quality="standard"):
+        self.width, self.height, self.fps = QUALITY[quality]
+        self.pixels = context.RawArray("B", self.width * self.height * 3)
         self.meta = context.RawArray("d", 4)  # sequence, monotonic time, width, height
         self.lock = context.Lock()
         self.status = context.RawValue("i", OPENING)
 
     def publish(self, pixels, width, height, timestamp):
-        if not (0 < width <= WIDTH and 0 < height <= HEIGHT and len(pixels) == width * height * 3):
+        if not (0 < width <= self.width and 0 < height <= self.height and len(pixels) == width * height * 3):
             raise ValueError("Invalid decoded frame size")
         with self.lock:
             memoryview(self.pixels).cast("B")[:len(pixels)] = pixels
@@ -97,9 +102,9 @@ def decode_stream(config, mailbox):
             last_publish = 0.0
             for frame in container.decode(video):
                 now = time.monotonic()
-                if now - last_publish < 1 / 15:
+                if now - last_publish < 1 / mailbox.fps:
                     continue
-                scale = min(WIDTH / frame.width, HEIGHT / frame.height)
+                scale = min(mailbox.width / frame.width, mailbox.height / frame.height)
                 width, height = max(1, int(frame.width * scale)), max(1, int(frame.height * scale))
                 rgb = frame.reformat(width=width, height=height, format="rgb24")
                 plane = rgb.planes[0]
@@ -122,6 +127,7 @@ class CameraSession:
 
     def start(self, config):
         config.validate()
+        self.mailbox = FrameMailbox(self.context, config.quality)
         self.process = self.context.Process(target=decode_stream, args=(config, self.mailbox), daemon=True)
         self.process.start()
 

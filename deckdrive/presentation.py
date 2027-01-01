@@ -282,6 +282,21 @@ def build_settings(w):
     row.addWidget(saved, 1)
     row.addWidget(connection, 1)
     profiles.addLayout(row)
+    camera, camera_box = card('Camera display • unverified on hardware')
+    w.link_overlay = QCheckBox('Show ESP32 link quality on video')
+    w.link_overlay.setChecked(w.profile.link_overlay)
+    w.link_overlay.toggled.connect(w.camera_display_edited)
+    camera_box.addWidget(w.link_overlay)
+    w.camera_quality = QComboBox()
+    w.camera_quality.addItem('Standard • 640×360 • up to 15 updates/s', 'standard')
+    w.camera_quality.addItem('Higher • 1280×720 • up to 30 updates/s', 'higher')
+    w.camera_quality.setCurrentIndex(w.camera_quality.findData(w.profile.camera_quality))
+    w.camera_quality.currentIndexChanged.connect(w.camera_display_edited)
+    camera_box.addWidget(w.camera_quality)
+    camera_box.addWidget(label('Saved automatically in this profile. Quality applies on camera reconnect.\n'
+                              'Standard uses stream2; Higher uses stream1. FPS shows displayed frames, not latency.\n'
+                              'RTT/loss unavailable: ESP32 sends no replies. Spotlight ONVIF control unverified; no toggle.'))
+    profiles.addWidget(camera)
     w.settings_message = label('Changes require Apply. Save as… keeps your profile for next time.')
 
 

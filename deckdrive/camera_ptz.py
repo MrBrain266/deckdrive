@@ -82,6 +82,8 @@ class OnvifCamera:
         if profile is None:
             raise ValueError("Camera reports no PTZ media profile.")
         self.token = profile.token
+        self.node_token = profile.PTZConfiguration.NodeToken
+        self.default_space = getattr(profile.PTZConfiguration, "DefaultAbsolutePantTiltPositionSpace", None)
         options = self.ptz.GetConfigurationOptions(ConfigurationToken=profile.PTZConfiguration.token)
         self.spaces = options.Spaces
         self.can_report_position = bool(getattr(self.spaces, "AbsolutePanTiltPositionSpace", None))
@@ -92,7 +94,8 @@ class OnvifCamera:
         position = getattr(getattr(status, "Position", None), "PanTilt", None)
         if position is None:
             raise ValueError("Camera did not report pan/tilt position; local rest is unavailable.")
-        return {"x": float(position.x), "y": float(position.y), "space": position.space}
+        return {"x": float(position.x), "y": float(position.y),
+                "space": position.space or self.default_space}
 
     def validate_position(self, position):
         spaces = getattr(self.spaces, "AbsolutePanTiltPositionSpace", None) or []
@@ -121,7 +124,22 @@ class OnvifCamera:
     def stop(self):
         self.ptz.Stop(ProfileToken=self.token, PanTilt=True, Zoom=False)
 
-    def rest(self):
+    def rest(self, previous=None):
+        node = self.ptz.GetNode(NodeToken=self.node_token)
+        if node.MaximumNumberOfPresets > 0:
+            presets = self.ptz.GetPresets(ProfileToken=self.token)
+            args = {"ProfileToken": self.token, "PresetName": "DeckDrive rest"}
+            if (isinstance(previous, dict) and previous.get("camera") == self.identity
+                    and previous.get("profile") == self.token and previous.get("preset_token")
+                    and any(p.token == previous["preset_token"] for p in presets)):
+                args["PresetToken"] = previous["preset_token"]
+            token = self.ptz.SetPreset(**args)
+            if not isinstance(token, str) or not token or not any(
+                    p.token == token for p in self.ptz.GetPresets(ProfileToken=self.token)):
+                raise ValueError("Camera did not confirm the saved rest preset. Rest was not saved locally.")
+            return {"camera": self.identity, "profile": self.token, "preset_token": token}
+        if not getattr(self.spaces, "AbsolutePanTiltPositionSpace", None):
+            raise ValueError("Camera advertises neither presets nor absolute pan/tilt positioning; rest is unavailable.")
         position = self.position()
         self.validate_position(position)
         return {"camera": self.identity, "profile": self.token, "position": position}
@@ -129,6 +147,13 @@ class OnvifCamera:
     def recall(self, preset):
         if not isinstance(preset, dict) or preset.get("camera") != self.identity or preset.get("profile") != self.token:
             raise ValueError("Rest preset belongs to another camera/profile. Use Set rest.")
+        if "preset_token" in preset:
+            token = preset["preset_token"]
+            if not isinstance(token, str) or not token or not any(
+                    p.token == token for p in self.ptz.GetPresets(ProfileToken=self.token)):
+                raise ValueError("Camera rest preset is missing. Use Set rest again.")
+            self.ptz.GotoPreset(ProfileToken=self.token, PresetToken=token)
+            return
         position = preset.get("position")
         if not isinstance(position, dict):
             raise ValueError("Invalid rest preset. Use Set rest.")
@@ -237,10 +262,17 @@ class PtzWorker:
                         if action[1] == "save":
                             backend.stop()
                             moving = False
-                            preset = backend.rest()
+                            from .camera_storage import StorageError
+                            try:
+                                previous = self.storage.load_rest()
+                            except StorageError:
+                                previous = None
+                            preset = backend.rest(previous)
                             if generation == self.generation and not self.closing:
                                 self.storage.save_rest(preset)
-                                self.publish("saved", "Local rest saved")
+                                if self.storage.load_rest() != preset:
+                                    raise StorageError("Local rest verification failed. Save was not confirmed.")
+                                self.publish("saved", "Rest saved and local record verified; unverified on hardware")
                         elif action[1] == "recall":
                             preset = self.storage.load_rest()
                             if generation != self.generation or self.closing:

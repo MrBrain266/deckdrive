@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import time
+from dataclasses import replace
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QPainter
@@ -23,6 +24,7 @@ class VideoView(QWidget):
         self.image = QImage()
         self.message = "No camera connected"
         self.pressed = False
+        self.link_overlay = True
         self.setToolTip("Tap video to expand or restore the camera view")
         self.setAccessibleName("Camera video; tap to expand or restore")
         self.setMinimumSize(160, 80)
@@ -56,6 +58,14 @@ class VideoView(QWidget):
             painter.setPen("#a8bdce")
             painter.drawText(self.rect().adjusted(8, 4, -8, -4),
                 Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self.message)
+        if self.link_overlay:
+            text = "ESP32 RTT / loss: unavailable\nReceiver sends no replies\nunverified on hardware"
+            bounds = painter.fontMetrics().boundingRect(self.rect(), Qt.TextFlag.TextExpandTabs, text)
+            bounds.moveTopRight(self.rect().topRight())
+            bounds.translate(-8, 8)
+            painter.fillRect(bounds.adjusted(-4, -2, 4, 2), "#080f17")
+            painter.setPen("#ffffff")
+            painter.drawText(bounds, Qt.AlignmentFlag.AlignRight, text)
 
 
 class CameraDialog(QDialog):
@@ -83,11 +93,13 @@ class CameraDialog(QDialog):
         self.username.setText(login[0])
         self.password.setText(login[1])
         self.stream = QComboBox()
-        self.stream.addItem("Standard • recommended first", "stream2")
-        self.stream.addItem("High quality • more network load", "stream1")
+        self.stream.addItem("Camera substream (stream2)", "stream2")
+        self.stream.addItem("Camera main stream (stream1)", "stream1")
         self.stream.setCurrentIndex(max(0, self.stream.findData(stream)))
+        self.stream.setEnabled(False)
+        self.stream.setToolTip("Selected by this profile's Camera display quality in Setup")
         for label, field in (("Camera address", self.host), ("Camera username", self.username),
-                             ("Camera password", self.password), ("Video quality", self.stream)):
+                             ("Camera password", self.password), ("RTSP source", self.stream)):
             form.addRow(label, field)
         layout.addLayout(form)
         storage_note = QLabel("Address, username and password are saved in separate local files.\n"
@@ -131,6 +143,10 @@ class CameraPane(QFrame):
         self.ptz_input = PtzInput()
         self.ptz_verified = False
         self.storage_error = ""
+        self.quality = "standard"
+        self.fps_started = time.monotonic()
+        self.fps_frames = 0
+        self.display_fps = 0.0
         self.session_factory = session_factory
         self.session = None
         self.active_config = None
@@ -184,6 +200,11 @@ class CameraPane(QFrame):
         self.timer.timeout.connect(self.poll)
         self.timer.start()
 
+    def display_settings(self, overlay, quality):
+        self.view.link_overlay = overlay
+        self.view.update()
+        self.quality = quality  # Active decoder changes only on the next connection attempt.
+
     def load_settings(self):
         if self.settings_path:
             try:
@@ -219,7 +240,7 @@ class CameraPane(QFrame):
                 login = self.storage.load_login()
             except StorageError as exc:
                 storage_error = str(exc)
-        dialog = CameraDialog(self, self.saved_host, self.saved_stream, login)
+        dialog = CameraDialog(self, self.saved_host, "stream1" if self.quality == "higher" else "stream2", login)
         dialog.error.setText(storage_error)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.connect_camera(dialog.config())
@@ -273,6 +294,10 @@ class CameraPane(QFrame):
         self.retry_at = None
         self.disconnect_button.setEnabled(True)
         try:
+            self.active_config = replace(self.active_config, quality=self.quality,
+                                         stream="stream1" if self.quality == "higher" else "stream2")
+            self.timer.setInterval(67 if self.quality == "standard" else 33)
+            self.fps_started, self.fps_frames, self.display_fps = time.monotonic(), 0, 0.0
             self.session = self.session_factory()
             self.session.start(self.active_config)
         except Exception:
@@ -329,7 +354,12 @@ class CameraPane(QFrame):
             self.reconnecting = False
             self.view.image = QImage(pixels, width, height, width * 3, QImage.Format.Format_RGB888).copy()
             self.view.update()
-            self.status.setText("CAMERA • receiving video • delay unmeasured")
+            self.fps_frames += 1
+            if now - self.fps_started >= 1:
+                self.display_fps = self.fps_frames / (now - self.fps_started)
+                self.fps_started, self.fps_frames = now, 0
+            self.status.setText(f"CAMERA • {width}×{height} • {self.display_fps:.1f} display fps\n"
+                                "delay unmeasured • unverified on hardware")
         elif self.last_frame is None and now - self.started > 8.0:
             self.fail("No video received. Check the local network, address and Camera Account.")
 
@@ -396,7 +426,7 @@ class CameraPane(QFrame):
                     self.stop_ptz()
                 if worker is self.ptz and kind == "verified":
                     self.ptz_verified = True
-                label = "C207 reported movement" if self.ptz_verified else "unverified on hardware"
+                label = "unverified on hardware"
                 self.ptz_verification.setText(f"PAN/TILT • {label}\nDeck D-pad/X and credential storage: unverified on hardware")
                 self.ptz_status.setPlainText(message + ("\n" + self.storage_error if self.storage_error else ""))
         self.retiring_ptz = [worker for worker in self.retiring_ptz if worker.thread.is_alive()]
