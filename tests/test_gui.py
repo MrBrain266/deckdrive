@@ -14,6 +14,7 @@ class FakeInput:
     axes = (0, 0)
     stopped = False
     missing = False
+    hats = []
     def devices(self): return [(0, "Test controller")]
     def select(self, index): pass
     def read(self, profile):

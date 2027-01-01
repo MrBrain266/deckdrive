@@ -72,12 +72,13 @@ class CameraGuiTests(unittest.TestCase):
         self.assertFalse(self.window.drive.armed)
         self.assertEqual(transport.sent[-3:], [(0, 0)] * 3)
 
-    def test_only_address_and_quality_persist(self):
+    def test_address_file_remains_separate_from_saved_login(self):
         pane = self.connect()
         saved = pane.settings_path.read_text()
         self.assertEqual(json.loads(saved), {"host": "127.0.0.1", "stream": "stream2"})
         self.assertNotIn("test-user", saved)
         self.assertNotIn("test-password", saved)
+        self.assertEqual(pane.storage.load_login(), ("test-user", "test-password"))
 
     def test_fresh_frame_then_stall_hides_image_and_latches_stop(self):
         pane = self.connect()

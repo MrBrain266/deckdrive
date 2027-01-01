@@ -1,4 +1,4 @@
-"""Tapo camera setup and bounded live preview; credentials remain session-only."""
+"""Tapo preview and camera-only controls, with separate local login storage."""
 import json
 import os
 from pathlib import Path
@@ -7,9 +7,12 @@ import time
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import (QFrame, QLabel, QVBoxLayout, QHBoxLayout, QPushButton,
-    QDialog, QFormLayout, QLineEdit, QComboBox, QDialogButtonBox, QWidget, QSizePolicy)
+    QDialog, QFormLayout, QLineEdit, QComboBox, QDialogButtonBox, QWidget, QSizePolicy,
+    QPlainTextEdit)
 
 from .camera_backend import CameraConfig, CameraSession, FAILED, MISSING_BACKEND, ENDED
+from .camera_storage import CameraStorage, StorageError
+from .camera_ptz import PtzWorker, PtzInput, camera_inputs
 
 
 class VideoView(QWidget):
@@ -56,7 +59,7 @@ class VideoView(QWidget):
 
 
 class CameraDialog(QDialog):
-    def __init__(self, parent, host="", stream="stream2"):
+    def __init__(self, parent, host="", stream="stream2", login=("", "")):
         super().__init__(parent)
         self.setWindowTitle("Connect Tapo camera")
         self.setMinimumWidth(540)
@@ -77,6 +80,8 @@ class CameraDialog(QDialog):
         self.password.setMaxLength(256)
         self.password.setEchoMode(QLineEdit.EchoMode.Password)
         self.password.setInputMethodHints(Qt.InputMethodHint.ImhSensitiveData | Qt.InputMethodHint.ImhNoPredictiveText)
+        self.username.setText(login[0])
+        self.password.setText(login[1])
         self.stream = QComboBox()
         self.stream.addItem("Standard • recommended first", "stream2")
         self.stream.addItem("High quality • more network load", "stream1")
@@ -85,8 +90,11 @@ class CameraDialog(QDialog):
                              ("Camera password", self.password), ("Video quality", self.stream)):
             form.addRow(label, field)
         layout.addLayout(form)
-        layout.addWidget(QLabel("Only the address and quality are saved on this device.\n"
-                               "The account stays in memory for automatic retries until you disconnect."))
+        storage_note = QLabel("Address, username and password are saved in separate local files.\n"
+                               "Password permissions are 0600 on Linux. Forget camera login removes the account.\n"
+                               "Credential storage and Deck D-pad/X remain unverified on hardware.")
+        storage_note.setWordWrap(True)
+        layout.addWidget(storage_note)
         self.error = QLabel()
         self.error.setWordWrap(True)
         layout.addWidget(self.error)
@@ -116,6 +124,13 @@ class CameraPane(QFrame):
     def __init__(self, settings_path=None, session_factory=CameraSession):
         super().__init__()
         self.settings_path = Path(settings_path) if settings_path else None
+        self.storage = CameraStorage(self.settings_path.parent) if self.settings_path else None
+        self.ptz_factory = PtzWorker
+        self.ptz = None
+        self.retiring_ptz = []
+        self.ptz_input = PtzInput()
+        self.ptz_verified = False
+        self.storage_error = ""
         self.session_factory = session_factory
         self.session = None
         self.active_config = None
@@ -148,6 +163,22 @@ class CameraPane(QFrame):
         self.view = VideoView()
         self.view.clicked.connect(self.fullscreen_requested.emit)
         layout.addWidget(self.view, 1)
+        controls = QHBoxLayout()
+        self.rest_button = QPushButton("Set rest")
+        self.rest_button.clicked.connect(self.set_rest)
+        controls.addWidget(self.rest_button)
+        self.forget_button = QPushButton("Forget camera login")
+        self.forget_button.clicked.connect(self.forget_login)
+        controls.addWidget(self.forget_button)
+        self.ptz_verification = QLabel("PAN/TILT • unverified on hardware\nDeck D-pad/X and credential storage: unverified on hardware")
+        self.ptz_verification.setWordWrap(True)
+        controls.insertWidget(0, self.ptz_verification, 1)
+        layout.addLayout(controls)
+        self.ptz_status = QPlainTextEdit("D-pad holds / X recalls local rest. Learn X in Controls → Live input map.")
+        self.ptz_status.setReadOnly(True)
+        self.ptz_status.setAccessibleName("Camera movement status and errors")
+        self.ptz_status.setFixedHeight(48)
+        layout.addWidget(self.ptz_status)
         self.timer = QTimer(self)
         self.timer.setInterval(67)
         self.timer.timeout.connect(self.poll)
@@ -181,7 +212,15 @@ class CameraPane(QFrame):
         self.stop_session()
         self.status.setText("CAMERA • disconnected")
         self.view.clear("Enter your camera's local account to connect")
-        dialog = CameraDialog(self, self.saved_host, self.saved_stream)
+        login = ("", "")
+        storage_error = ""
+        if self.storage:
+            try:
+                login = self.storage.load_login()
+            except StorageError as exc:
+                storage_error = str(exc)
+        dialog = CameraDialog(self, self.saved_host, self.saved_stream, login)
+        dialog.error.setText(storage_error)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.connect_camera(dialog.config())
         dialog.password.clear()
@@ -189,6 +228,14 @@ class CameraPane(QFrame):
         dialog.deleteLater()
 
     def stop_session(self, *, cancel=True):
+        self.stop_ptz()
+        if self.ptz:
+            self.ptz.close()
+            self.retiring_ptz.append(self.ptz)
+            self.ptz = None
+        self.ptz_verified = False
+        if hasattr(self, "ptz_verification"):
+            self.ptz_verification.setText("PAN/TILT • unverified on hardware\nDeck D-pad/X and credential storage: unverified on hardware")
         if self.session:
             self.session.close()
             self.retiring.append(self.session)
@@ -211,6 +258,13 @@ class CameraPane(QFrame):
             return
         self.active_config = config
         saved = self.save_settings(config)
+        self.storage_error = ""
+        if self.storage:
+            try:
+                self.storage.save_login(config.username, config.password)
+            except StorageError as exc:
+                self.storage_error = str(exc)
+                self.ptz_status.setPlainText(self.storage_error)
         self.start_attempt()
         if not saved:
             self.status.setText(self.status.text() + " • address not saved")
@@ -247,6 +301,7 @@ class CameraPane(QFrame):
         self.view.clear(message + "\nRetrying in 3 seconds. Disconnect cancels retries.")
 
     def poll(self):
+        self.poll_ptz()
         self.retiring = [session for session in self.retiring if not session.reap()]
         now = time.monotonic()
         if not self.session:
@@ -283,4 +338,65 @@ class CameraPane(QFrame):
         self.stop_session()
         for session in self.retiring:
             session.reap()
+        for worker in self.retiring_ptz:
+            worker.thread.join(timeout=3)
+            if worker.thread.is_alive():
+                self.ptz_status.setPlainText("PTZ shutdown timed out; camera Stop unconfirmed.")
         self.view.clear("Camera stopped")
+
+    def stop_ptz(self):
+        self.ptz_input.stop(self.ptz)
+
+    def ensure_ptz(self):
+        if not self.active_config or self.awaiting_video() or not self.storage:
+            return False
+        # Never let a retired connection send a late Stop into a new movement.
+        if any(worker.thread.is_alive() for worker in self.retiring_ptz):
+            return False
+        if self.ptz is None:
+            self.ptz = self.ptz_factory(self.active_config, self.storage)
+        return True
+
+    def camera_input(self, hats, buttons, mapping, stop_button, allowed):
+        self.poll_ptz()
+        try:
+            direction, x = camera_inputs(hats, buttons, mapping, stop_button)
+        except ValueError as exc:
+            self.stop_ptz()
+            self.ptz_status.setPlainText(str(exc))
+            return
+        allowed = allowed and self.active_config is not None and not self.awaiting_video()
+        if allowed and (direction != (0, 0) or x):
+            allowed = self.ensure_ptz()
+        self.ptz_input.feed(self.ptz, direction, x, allowed)
+
+    def set_rest(self):
+        self.stop_ptz()
+        if self.ensure_ptz():
+            self.ptz.failed = False
+            self.ptz.request("save")
+        else:
+            self.ptz_status.setPlainText("Set rest needs a connected camera with fresh video.")
+
+    def forget_login(self):
+        self.disconnect_camera()
+        try:
+            if self.storage:
+                self.storage.forget()
+            self.ptz_status.setPlainText("Camera login forgotten; address and local rest retained.")
+        except StorageError as exc:
+            self.ptz_status.setPlainText(str(exc))
+
+    def poll_ptz(self):
+        for worker in [*self.retiring_ptz, *([self.ptz] if self.ptz else [])]:
+            result = worker.take_result()
+            if result:
+                kind, message = result
+                if kind == "error":
+                    self.stop_ptz()
+                if worker is self.ptz and kind == "verified":
+                    self.ptz_verified = True
+                label = "C207 reported movement" if self.ptz_verified else "unverified on hardware"
+                self.ptz_verification.setText(f"PAN/TILT • {label}\nDeck D-pad/X and credential storage: unverified on hardware")
+                self.ptz_status.setPlainText(message + ("\n" + self.storage_error if self.storage_error else ""))
+        self.retiring_ptz = [worker for worker in self.retiring_ptz if worker.thread.is_alive()]

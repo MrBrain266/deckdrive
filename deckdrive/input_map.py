@@ -2,7 +2,8 @@
 import json
 from PySide6.QtWidgets import QDialog, QVBoxLayout, QHBoxLayout, QLabel, QComboBox, QPushButton
 
-BUTTON_NAMES = ('A','B','X','Y','L1','R1','L3','R3','L4','R4','L5','R5','Menu','View')
+BUTTON_NAMES = ('A','B','X','Y','L1','R1','L3','R3','L4','R4','L5','R5','Menu','View',
+                'D-pad up','D-pad down','D-pad left','D-pad right')
 
 class InputMap:
     def __init__(self, path):
@@ -34,7 +35,7 @@ class InputMap:
         if not self.device:
             self.message='Select a controller in Drive first.'; return
         self.waiting=name
-        self.message=f'Release held buttons, then press {name}. This only labels the visual map.'
+        self.message=f'Release held buttons, then press {name}. X/D-pad also identify camera controls; drive bindings stay unchanged.'
 
     def update(self, buttons):
         current=set(buttons)
@@ -61,7 +62,7 @@ class InputDialog(QDialog):
         self.setWindowTitle('Live controller input map')
         self.resize(800,450)
         layout=QVBoxLayout(self)
-        layout.addWidget(QLabel('Live inputs • learning labels never changes motor assignments'))
+        layout.addWidget(QLabel('Live inputs • X/D-pad labels identify camera controls; motor assignments never change'))
         self.axes=QLabel();self.axes.setWordWrap(True);layout.addWidget(self.axes)
         self.buttons=QLabel();self.buttons.setWordWrap(True);layout.addWidget(self.buttons)
         self.named=QLabel();self.named.setWordWrap(True);layout.addWidget(self.named)
@@ -70,7 +71,7 @@ class InputDialog(QDialog):
         learn=QPushButton('Learn next button');learn.clicked.connect(self.learn);row.addWidget(learn)
         layout.addLayout(row)
         self.message=QLabel();self.message.setWordWrap(True);layout.addWidget(self.message)
-        layout.addWidget(QLabel('Triggers appear as axes when exposed by your controller layout.\nRear buttons only appear independently if Steam Input exposes them separately.'))
+        layout.addWidget(QLabel('A single D-pad hat is used directly. If exposed as buttons, learn all four D-pad labels.\nLearn X for local camera rest. E-stop conflicts disable camera input.\nAxis-based D-pads are unsupported; stick axes and safety inputs are never remapped.'))
         self.render([],[])
 
     def learn(self):
@@ -79,7 +80,8 @@ class InputDialog(QDialog):
         self.message.setText(self.window.input_map.message)
 
     def render(self, axes, buttons):
-        self.axes.setText('AXES\n'+'   '.join(f'{i}: {v:+.2f}' for i,v in enumerate(axes)))
+        self.axes.setText('AXES\n'+'   '.join(f'{i}: {v:+.2f}' for i,v in enumerate(axes))
+                          + '\nD-PAD HATS: ' + str(getattr(self.window.input, 'hats', [])))
         self.buttons.setText('PRESSED BUTTON INDICES\n'+(', '.join(map(str,buttons)) or 'None'))
         mapping=self.window.input_map.mapping
         self.named.setText('  '.join(f'<span style="color:{"#39e6c4" if mapping.get(n) in buttons else "#9aafbd"}">{n}: {"PRESSED" if mapping.get(n) in buttons else "—" if n in mapping else "unmapped"}</span>' for n in BUTTON_NAMES))

@@ -601,6 +601,7 @@ class Window(QMainWindow):
             self.settings_message.setText(str(exc))
 
     def disable_network(self):
+        self.camera.stop_ptz()
         self.cancel_calibration("UDP disabled")
         self.connection.setText("UDP disabled • robot reception unknown")
         if self.transport:
@@ -655,6 +656,7 @@ class Window(QMainWindow):
         self.update_output()
 
     def stop(self, reason):
+        self.camera.stop_ptz()
         self.cancel_calibration(reason)
         self.drive.stop(reason)
         if self.transport:
@@ -741,6 +743,16 @@ class Window(QMainWindow):
             self.stop(f"OUTPUT FAULT — {exc}")
             self.disable_network()
             self.drive.reason = f"OUTPUT FAULT — {exc}; live UDP disabled"
+        # Camera faults never enter the motor OUTPUT FAULT path.
+        try:
+            self.camera.camera_input(getattr(self.input, "hats", []), buttons,
+                self.input_map.mapping, self.profile.stop_button,
+                self.input_ok and self.isActiveWindow() and self.tabs.currentIndex() == 0
+                and not stop_pressed and not self.calibration.running
+                and self.input_map.waiting is None)
+        except Exception:
+            self.camera.stop_ptz()
+            self.camera.ptz_status.setPlainText("Camera input failed; release controls and reconnect the camera.")
         self.update_output()
 
     def shutdown(self):

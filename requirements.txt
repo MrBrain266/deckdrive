@@ -2,3 +2,4 @@
 PySide6>=6.8,<7
 pygame-ce>=2.5.7,<3
 av>=16.1,<17
+onvif-python==0.4.7

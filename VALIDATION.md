@@ -1,5 +1,17 @@
 # Validation — v0.4.3
 
+## Camera pan/tilt and saved login
+
+2027-01-01: **114 tests run on Windows: 113 passed, 0 failures, 1 skipped**. The skipped test checks actual POSIX `0600` permission enforcement; Linux/SteamOS was unavailable. A separate Windows test verifies chmod is requested before writing secret bytes. The original 89 tests remain passing.
+
+New checks cover D-pad hats/button fallback, mapping conflicts, isolated hat-read faults, release/expired-input Stop, cancellation during initialization, close during an in-flight move, no failed-motion retries, one X action per press, local rest identity/range validation, motor/UDP/armed-state invariance, and a blocked PTZ worker while motor ticks and E-stop remain responsive. Storage checks cover independent IP/login files, Forget, partial-write cleanup and refusing application-folder storage.
+
+The actual pinned onvif-python 0.4.7 client was exercised against a synthetic localhost SOAP camera: service/profile/capability discovery, ContinuousMove serialization, Stop, a refused move sent exactly once, preserved fault text and redacted credentials. Random test credentials were checked against captured output/logs and repository source/docs; no values leaked. Package metadata and the version-tagged license identify MIT. No physical camera or robot was contacted.
+
+Normal and expanded Drive layouts were rendered and inspected at 1280×800 with the application stylesheet and synthetic video; armed state and E-stop remain visible. The setup dialog was inspected at 540×441. A long-error layout regression also checks the 1280×800 boundary; Windows offscreen testing loads the installed Segoe UI font explicitly.
+
+Still unverified: Deck D-pad/X mappings, SteamOS installation, real C207 authentication/continuous movement/Stop/position reporting/absolute rest recall, and credential persistence/Forget/permissions on SteamOS. ONVIF home is unused and unverified. Device-reported position changes are not independent physical measurement. Network loss can prevent Stop delivery; the camera's requested one-second motion timeout is also hardware-unverified. Earlier video/dropout/motor/receiver hardware checks remain outstanding.
+
 ## Camera fullscreen
 
 89 automated tests pass on Windows after both steps. Tests cover tap expand/restore with UDP on/off and armed/disarmed states, unchanged controller mapping and packets during toggles, continued stick output, on-screen/controller/Escape/Space stops, and real page/focus changes still disarming. Normal and expanded layouts were rendered and inspected at 1280×800 with a labeled synthetic frame; armed badge and E-stop remain visible. The offscreen renderer required loading the installed Segoe UI font explicitly; no app layout fix was needed. Physical Steam Deck touch and camera retry behavior remain hardware-unverified.
