@@ -153,7 +153,7 @@ class LocalStreamTests(unittest.TestCase):
 
     def test_real_decode_keeps_control_timer_running_and_stall_disarms(self):
         w = self.window
-        with LocalCamera() as camera:
+        with LocalCamera(1280, 720, 30) as camera:
             w.camera.connect_camera(CameraConfig("127.0.0.1", "test", "test", port=camera.port))
             session = w.camera.session
             ticks = []
@@ -165,7 +165,7 @@ class LocalStreamTests(unittest.TestCase):
                 time.sleep(.005)
             self.assertFalse(w.camera.view.image.isNull(), w.camera.view.message)
             self.assertGreater(len(ticks), 5)
-            self.assertEqual(w.camera.view.image.width(), 640)
+            self.assertEqual(w.camera.view.image.size().toTuple(), (1280, 720))
             w.toggle_network()
             transport = w.transport
             camera.pause.set()

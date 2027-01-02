@@ -57,7 +57,7 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual(w.camera_quality.currentData(), "standard")
         self.assertEqual([w.camera_quality.itemData(i) for i in range(w.camera_quality.count())],
                          ["standard", "medium", "higher", "1080p"])
-        self.assertEqual(QUALITY, {"standard": (640, 360, 15), "medium": (960, 540, 20),
+        self.assertEqual(QUALITY, {"standard": (1280, 720, 15), "medium": (960, 540, 20),
                                    "higher": (1280, 720, 30), "1080p": (1920, 1080, 30)})
         for key in ("medium", "1080p"):
             self.assertIn("unverified on hardware", w.camera_quality.itemText(w.camera_quality.findData(key)))
@@ -131,17 +131,19 @@ class DisplayTests(unittest.TestCase):
         self.assertIn("15.0 display fps", pane.status.text())
         self.assertIn("unverified on hardware", pane.status.text())
 
-    def test_higher_mailbox_is_bounded_and_standard_stays_small(self):
+    def test_higher_and_standard_mailboxes_are_bounded_at_720p(self):
         context = mp.get_context("spawn")
         standard = FrameMailbox(context)
         higher = FrameMailbox(context, "higher")
-        self.assertEqual(len(standard.pixels), 640 * 360 * 3)
+        self.assertEqual(len(standard.pixels), 1280 * 720 * 3)
         self.assertEqual(len(higher.pixels), 1280 * 720 * 3)
         pixels = bytes(1280 * 720 * 3)
         higher.publish(pixels, 1280, 720, 1)
         self.assertEqual(higher.read(0)[2:4], (1280, 720))
+        standard.publish(pixels, 1280, 720, 1)
+        self.assertEqual(standard.read(0)[2:4], (1280, 720))
         with self.assertRaises(ValueError):
-            standard.publish(pixels, 1280, 720, 1)
+            standard.publish(bytes(1281 * 720 * 3), 1281, 720, 1)
         with self.assertRaises(ValueError):
             higher.publish(bytes(1281 * 720 * 3), 1281, 720, 1)
 

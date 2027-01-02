@@ -7,9 +7,9 @@ import re
 import time
 from urllib.parse import quote
 
-WIDTH, HEIGHT = 640, 360
+WIDTH, HEIGHT = 1280, 720
 FRAME_BYTES = WIDTH * HEIGHT * 3
-QUALITY = {"standard": (640, 360, 15), "medium": (960, 540, 20),
+QUALITY = {"standard": (1280, 720, 15), "medium": (960, 540, 20),
            "higher": (1280, 720, 30), "1080p": (1920, 1080, 30)}
 OPENING, STREAMING, FAILED, MISSING_BACKEND, ENDED = range(5)
 

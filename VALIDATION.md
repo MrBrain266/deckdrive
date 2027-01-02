@@ -1,5 +1,11 @@
 # Validation — v0.4.3
 
+## Standard at native stream2 resolution
+
+132 Windows tests run: **131 passed, 0 failures, 1 POSIX permission skip**. Standard now targets 1280×720 on stream2 with its existing 15 updates/s cap. Updated existing preset/bounded-mailbox assertions and the real localhost H.264 test to use a 1280×720/30 fps source and verify 1280×720 output. Existing all-quality display/fullscreen/safety-overlay, motor/arming/UDP isolation and stale-video tests pass. Other quality presets and control/display logic are unchanged. New Standard preset performance on the Deck is not yet verified.
+
+User-supplied probe results: stream1 is 1920×1080/30 fps H.264 at about 864 kbps; stream2 is 1280×720/30 fps H.264 at about 135 kbps. Both include PCM A-law 8 kHz mono audio. Standard previously downscaled stream2 to 640×360. Low stream1 bitrate is a likely contributor to soft 1080p detail, not a proven sole cause. See PROJECT.md for the user's confirmed hardware checks; earlier hardware-unverified statements below are historical.
+
 ## Native-size normal camera display
 
 132 Windows tests run: **131 passed, 0 failures, 1 POSIX permission skip**. Added one test with four quality subcases: actual mailbox frames show their decoded dimensions in the panel, the normal painter destination matches decoded size even when the viewport is smaller, fullscreen fits the frame to the window, and restoring returns to decoded-size drawing. Existing fullscreen safety/state tests pass. Normal and fullscreen layouts inspected at 1280×800. The normal panel center-crops rather than shrinking; fullscreen retains the armed/E-stop overlay. Decode settings, quality choices, motor/UDP/arming/stops and the one-second stale threshold are unchanged. Physical Deck display remains unverified.
