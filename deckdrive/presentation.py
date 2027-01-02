@@ -289,13 +289,16 @@ def build_settings(w):
     camera_box.addWidget(w.link_overlay)
     w.camera_quality = QComboBox()
     w.camera_quality.addItem('Standard • 640×360 • up to 15 updates/s', 'standard')
+    w.camera_quality.addItem('Medium • 960×540 • 20 fps • unverified on hardware', 'medium')
     w.camera_quality.addItem('Higher • 1280×720 • up to 30 updates/s', 'higher')
+    w.camera_quality.addItem('1080p 30 fps • unverified on hardware', '1080p')
     w.camera_quality.setCurrentIndex(w.camera_quality.findData(w.profile.camera_quality))
     w.camera_quality.currentIndexChanged.connect(w.camera_display_edited)
     camera_box.addWidget(w.camera_quality)
     camera_box.addWidget(label('Saved automatically in this profile. Quality applies on camera reconnect.\n'
-                              'Standard uses stream2; Higher uses stream1. FPS shows displayed frames, not latency.\n'
-                              'RTT/loss unavailable: ESP32 sends no replies. Spotlight ONVIF control unverified; no toggle.'))
+                              'Standard uses stream2; other qualities use stream1. FPS shows displayed frames, not latency.\n'
+                              'Higher is unchanged (1280×720 / 30 fps); stalls reported on Deck.\n'
+                              'Ping needs an ICMP reply; Loss needs an ESP32 counter report.'))
     profiles.addWidget(camera)
     w.settings_message = label('Changes require Apply. Save as… keeps your profile for next time.')
 

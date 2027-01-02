@@ -11,9 +11,10 @@ from PySide6.QtWidgets import (QFrame, QLabel, QVBoxLayout, QHBoxLayout, QPushBu
     QDialog, QFormLayout, QLineEdit, QComboBox, QDialogButtonBox, QWidget, QSizePolicy,
     QPlainTextEdit)
 
-from .camera_backend import CameraConfig, CameraSession, FAILED, MISSING_BACKEND, ENDED
+from .camera_backend import CameraConfig, CameraSession, QUALITY, FAILED, MISSING_BACKEND, ENDED
 from .camera_storage import CameraStorage, StorageError
 from .camera_ptz import PtzWorker, PtzInput, camera_inputs
+from .camera_link import PingMonitor
 
 
 class VideoView(QWidget):
@@ -25,6 +26,9 @@ class VideoView(QWidget):
         self.message = "No camera connected"
         self.pressed = False
         self.link_overlay = True
+        self.link_text = "Ping: unavailable\nLoss: unavailable"
+        self.frame_text = ""
+        self.safety_overlay = None
         self.setToolTip("Tap video to expand or restore the camera view")
         self.setAccessibleName("Camera video; tap to expand or restore")
         self.setMinimumSize(160, 80)
@@ -33,7 +37,13 @@ class VideoView(QWidget):
     def clear(self, message):
         self.image = QImage()
         self.message = message
+        self.frame_text = ""
         self.update()
+
+    def resizeEvent(self, event):
+        if self.safety_overlay:
+            self.safety_overlay.setGeometry(12, self.height() - 76, self.width() - 24, 64)
+        super().resizeEvent(event)
 
     def mousePressEvent(self, event):
         self.pressed = event.button() == Qt.MouseButton.LeftButton
@@ -59,13 +69,20 @@ class VideoView(QWidget):
             painter.drawText(self.rect().adjusted(8, 4, -8, -4),
                 Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self.message)
         if self.link_overlay:
-            text = "ESP32 RTT / loss: unavailable\nReceiver sends no replies\nunverified on hardware"
+            text = self.link_text
             bounds = painter.fontMetrics().boundingRect(self.rect(), Qt.TextFlag.TextExpandTabs, text)
             bounds.moveTopRight(self.rect().topRight())
             bounds.translate(-8, 8)
             painter.fillRect(bounds.adjusted(-4, -2, 4, 2), "#080f17")
             painter.setPen("#ffffff")
             painter.drawText(bounds, Qt.AlignmentFlag.AlignRight, text)
+        if self.frame_text:
+            bounds = painter.fontMetrics().boundingRect(self.frame_text)
+            bounds.moveTopLeft(self.rect().topLeft())
+            bounds.translate(8, 8)
+            painter.fillRect(bounds.adjusted(-4, -2, 4, 2), "#080f17")
+            painter.setPen("#ffffff")
+            painter.drawText(bounds, Qt.AlignmentFlag.AlignLeft, self.frame_text)
 
 
 class CameraDialog(QDialog):
@@ -144,6 +161,8 @@ class CameraPane(QFrame):
         self.ptz_verified = False
         self.storage_error = ""
         self.quality = "standard"
+        self.robot_host = None
+        self.ping = None
         self.fps_started = time.monotonic()
         self.fps_frames = 0
         self.display_fps = 0.0
@@ -200,10 +219,22 @@ class CameraPane(QFrame):
         self.timer.timeout.connect(self.poll)
         self.timer.start()
 
-    def display_settings(self, overlay, quality):
+    def display_settings(self, overlay, quality, robot_host=None):
         self.view.link_overlay = overlay
         self.view.update()
         self.quality = quality  # Active decoder changes only on the next connection attempt.
+        if self.ping and (not overlay or self.ping.host != robot_host):
+            self.ping.close()
+            self.ping = None
+        self.robot_host = robot_host
+        self.view.link_text = "Ping: unavailable\nLoss: unavailable"
+
+    def update_link(self):
+        if self.view.link_overlay and self.robot_host and self.active_config:
+            if self.ping is None:
+                self.ping = PingMonitor(self.robot_host)
+            self.view.link_text = f"Ping: {self.ping.text()}\nLoss: unavailable"
+            self.view.update()
 
     def load_settings(self):
         if self.settings_path:
@@ -240,7 +271,7 @@ class CameraPane(QFrame):
                 login = self.storage.load_login()
             except StorageError as exc:
                 storage_error = str(exc)
-        dialog = CameraDialog(self, self.saved_host, "stream1" if self.quality == "higher" else "stream2", login)
+        dialog = CameraDialog(self, self.saved_host, "stream2" if self.quality == "standard" else "stream1", login)
         dialog.error.setText(storage_error)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             self.connect_camera(dialog.config())
@@ -263,6 +294,10 @@ class CameraPane(QFrame):
             self.session = None
         self.sequence, self.last_frame, self.started = 0, None, None
         if cancel:
+            if self.ping:
+                self.ping.close()
+                self.ping = None
+            self.view.link_text = "Ping: unavailable\nLoss: unavailable"
             self.active_config = None
             self.retry_at = None
             self.reconnecting = False
@@ -295,8 +330,8 @@ class CameraPane(QFrame):
         self.disconnect_button.setEnabled(True)
         try:
             self.active_config = replace(self.active_config, quality=self.quality,
-                                         stream="stream1" if self.quality == "higher" else "stream2")
-            self.timer.setInterval(67 if self.quality == "standard" else 33)
+                                         stream="stream2" if self.quality == "standard" else "stream1")
+            self.timer.setInterval(round(1000 / QUALITY[self.quality][2]))
             self.fps_started, self.fps_frames, self.display_fps = time.monotonic(), 0, 0.0
             self.session = self.session_factory()
             self.session.start(self.active_config)
@@ -326,6 +361,7 @@ class CameraPane(QFrame):
         self.view.clear(message + "\nRetrying in 3 seconds. Disconnect cancels retries.")
 
     def poll(self):
+        self.update_link()
         self.poll_ptz()
         self.retiring = [session for session in self.retiring if not session.reap()]
         now = time.monotonic()
@@ -360,6 +396,7 @@ class CameraPane(QFrame):
                 self.fps_started, self.fps_frames = now, 0
             self.status.setText(f"CAMERA • {width}×{height} • {self.display_fps:.1f} display fps\n"
                                 "delay unmeasured • unverified on hardware")
+            self.view.frame_text = f"{width}×{height} • {self.display_fps:.1f} fps • unverified on hardware"
         elif self.last_frame is None and now - self.started > 8.0:
             self.fail("No video received. Check the local network, address and Camera Account.")
 

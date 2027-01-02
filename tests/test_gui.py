@@ -41,6 +41,8 @@ class GuiTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.input_patch = patch("deckdrive.app.Joystick", FakeInput)
         self.transport_patch = patch("deckdrive.app.UdpTransport", FakeTransport)
+        self.ping_patch = patch("deckdrive.camera_link.probe_ping", return_value=None)
+        self.ping_patch.start()
         self.input_patch.start(); self.transport_patch.start()
         self.window = Window(profile_path=Path(self.tmp.name) / "profiles.json")
         self.window.timer.stop()
@@ -50,6 +52,7 @@ class GuiTests(unittest.TestCase):
         self.window.deleteLater()
         self.app.processEvents()
         self.input_patch.stop(); self.transport_patch.stop()
+        self.ping_patch.stop()
         self.tmp.cleanup()
 
     def armed(self):

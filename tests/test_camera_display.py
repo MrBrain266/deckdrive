@@ -6,7 +6,7 @@ import unittest
 from dataclasses import replace
 from unittest.mock import patch
 
-from deckdrive.camera_backend import CameraConfig, FrameMailbox
+from deckdrive.camera_backend import CameraConfig, FrameMailbox, QUALITY
 from deckdrive.core import Profile, Profiles
 from test_camera import FakeSession
 import test_gui
@@ -23,6 +23,12 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual(w.profile.camera_quality, "standard")
         self.assertTrue(w.link_overlay.isChecked())
         self.assertEqual(w.camera_quality.currentData(), "standard")
+        self.assertEqual([w.camera_quality.itemData(i) for i in range(w.camera_quality.count())],
+                         ["standard", "medium", "higher", "1080p"])
+        self.assertEqual(QUALITY, {"standard": (640, 360, 15), "medium": (960, 540, 20),
+                                   "higher": (1280, 720, 30), "1080p": (1920, 1080, 30)})
+        for key in ("medium", "1080p"):
+            self.assertIn("unverified on hardware", w.camera_quality.itemText(w.camera_quality.findData(key)))
         w.store.path.write_text(json.dumps({"version": 1, "selected": "Old", "profiles": {"Old": {}}}))
         old = Profiles(w.store.path)
         self.assertEqual(old.profiles["Old"], Profile())
@@ -39,7 +45,7 @@ class DisplayTests(unittest.TestCase):
                 drive, tx = w.drive, w.transport
                 w.drive.armed, w.drive.output = armed, (.2, -.2)
                 packets = list(tx.sent) if tx else None
-                for overlay, quality in ((False, 1), (True, 0)):
+                for overlay, quality in ((False, 1), (True, 2), (False, 3), (True, 0)):
                     w.link_overlay.setChecked(overlay)
                     w.camera_quality.setCurrentIndex(quality)
                     w.camera.view.grab()
@@ -51,7 +57,7 @@ class DisplayTests(unittest.TestCase):
                     self.assertEqual(w.read_fields(), w.profile)
                     self.assertEqual(w.camera.view.link_overlay, overlay)
         w.fields["speed"].setValue(.2)
-        w.camera_quality.setCurrentIndex(1)
+        w.camera_quality.setCurrentIndex(w.camera_quality.findData("higher"))
         loaded = Profiles(w.store.path).profiles[w.store.selected]
         self.assertEqual(loaded.speed, .35)
         self.assertEqual(loaded.camera_quality, "higher")
@@ -76,7 +82,7 @@ class DisplayTests(unittest.TestCase):
         pane.session_factory = FakeSession
         pane.connect_camera(CameraConfig("127.0.0.1", "test", "test"))
         session = pane.session
-        w.camera_quality.setCurrentIndex(1)
+        w.camera_quality.setCurrentIndex(w.camera_quality.findData("higher"))
         self.assertIs(pane.session, session)
         self.assertEqual(pane.active_config.quality, "standard")
         pane.stop_session(cancel=False)
@@ -106,3 +112,27 @@ class DisplayTests(unittest.TestCase):
             standard.publish(pixels, 1280, 720, 1)
         with self.assertRaises(ValueError):
             higher.publish(bytes(1281 * 720 * 3), 1281, 720, 1)
+
+    def test_all_quality_profiles_persist_and_apply_on_reconnect_without_motor_changes(self):
+        w = self.window
+        pane = w.camera
+        pane.timer.stop()
+        pane.session_factory = FakeSession
+        pane.connect_camera(CameraConfig("127.0.0.1", "test", "test"))
+        w.toggle_network()
+        tx = w.transport
+        w.drive.armed, w.drive.output = True, (.2, -.2)
+        packets = list(tx.sent)
+        for quality, (width, height, fps) in QUALITY.items():
+            w.camera_quality.setCurrentIndex(w.camera_quality.findData(quality))
+            self.assertEqual(Profiles(w.store.path).profiles[w.store.selected].camera_quality, quality)
+            pane.stop_session(cancel=False)
+            pane.start_attempt()
+            self.assertEqual(pane.active_config.quality, quality)
+            self.assertEqual(pane.timer.interval(), round(1000 / fps))
+            self.assertEqual(pane.active_config.stream, "stream2" if quality == "standard" else "stream1")
+            self.assertEqual(len(FrameMailbox(mp.get_context("spawn"), quality).pixels), width * height * 3)
+            self.assertTrue(w.drive.armed)
+            self.assertEqual(w.drive.output, (.2, -.2))
+            self.assertIs(w.transport, tx)
+            self.assertEqual(tx.sent, packets)

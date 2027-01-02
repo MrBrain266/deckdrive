@@ -127,26 +127,29 @@ class LocalStreamTests(unittest.TestCase):
     setUp = test_gui.GuiTests.setUp
     tearDown = test_gui.GuiTests.tearDown
 
-    def test_higher_real_decode_and_display_fps_with_control_timer(self):
+    def test_nonstandard_real_decode_and_display_fps_with_control_timer(self):
         w = self.window
-        w.camera.display_settings(True, "higher")
-        with LocalCamera(1280, 720, 30) as camera:
-            w.camera.connect_camera(CameraConfig("127.0.0.1", "test", "test", port=camera.port))
-            ticks = []
-            w.timer.timeout.connect(lambda: ticks.append(time.monotonic()))
-            w.timer.start(50)
-            deadline = time.monotonic() + 7
-            while w.camera.display_fps == 0 and w.camera.session and time.monotonic() < deadline:
-                self.app.processEvents()
-                time.sleep(.005)
-            self.assertEqual(w.camera.view.image.size().toTuple(), (1280, 720))
-            self.assertGreater(w.camera.display_fps, 0)
-            self.assertGreater(len(ticks), 5)
-            self.assertIsNone(w.transport)
-            self.assertFalse(w.drive.armed)
-            self.assertEqual(w.drive.output, (0, 0))
-            w.camera.disconnect_camera()
-            self.assertIsNone(camera.error)
+        ticks = []
+        w.timer.timeout.connect(lambda: ticks.append(time.monotonic()))
+        w.timer.start(50)
+        for quality, size in (("medium", (960, 540)), ("higher", (1280, 720)), ("1080p", (1920, 1080))):
+            with self.subTest(quality=quality), LocalCamera(1920, 1080, 30) as camera:
+                ticks.clear()
+                w.camera.display_settings(True, quality)
+                w.camera.connect_camera(CameraConfig("127.0.0.1", "test", "test", port=camera.port))
+                deadline = time.monotonic() + 7
+                while w.camera.display_fps == 0 and w.camera.session and time.monotonic() < deadline:
+                    self.app.processEvents()
+                    time.sleep(.005)
+                self.assertEqual(w.camera.view.image.size().toTuple(), size)
+                self.assertGreater(w.camera.display_fps, 0)
+                self.assertIn("fps", w.camera.view.frame_text)
+                self.assertGreater(len(ticks), 5)
+                self.assertIsNone(w.transport)
+                self.assertFalse(w.drive.armed)
+                self.assertEqual(w.drive.output, (0, 0))
+                w.camera.disconnect_camera()
+                self.assertIsNone(camera.error)
 
     def test_real_decode_keeps_control_timer_running_and_stall_disarms(self):
         w = self.window

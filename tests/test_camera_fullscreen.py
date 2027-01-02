@@ -18,7 +18,7 @@ class CameraFullscreenTests(unittest.TestCase):
         w.show()
         self.app.processEvents()
         size = w.size()
-        original_height = w.camera.height()
+        original_height = w.camera.view.height()
         w.diagnostics.setChecked(True)
         original_profile = vars(w.profile).copy()
         for network in (False, True):
@@ -48,7 +48,14 @@ class CameraFullscreenTests(unittest.TestCase):
                     self.assertEqual(w.size(), size)
                     self.assertEqual(w.drive_details.isVisible(), not expanded)
                     if expanded:
-                        self.assertGreater(w.camera.height(), original_height)
+                        self.assertGreater(w.camera.view.height(), original_height)
+                        self.assertEqual(w.camera.view.geometry(), w.centralWidget().rect())
+                        self.assertIs(w.stop_button.parent(), w.camera.view.safety_overlay)
+                        self.assertIs(w.arm_badge.parent(), w.camera.view.safety_overlay)
+                        self.assertEqual(w.arm_badge.text(), "ARMED" if armed else "DISARMED")
+                        QTest.mouseMove(w.camera.view, QPoint(1, 1))
+                        self.assertTrue(w.stop_button.isVisible())
+                        self.assertTrue(w.arm_badge.isVisible())
                 self.assertTrue(w.raw.isVisible())
                 self.assertTrue(w.diagnostics.isChecked())
 
@@ -93,3 +100,24 @@ class CameraFullscreenTests(unittest.TestCase):
         w.application_state(Qt.ApplicationState.ApplicationInactive)
         self.assertFalse(w.drive.armed)
         self.assertEqual(tx.sent[-1], (0, 0))
+
+    def test_full_window_resize_keeps_safety_controls_clickable(self):
+        w = self.window
+        w.show()
+        self.app.processEvents()
+        w.toggle_network()
+        w.drive.armed = True
+        w.toggle_camera_fullscreen()
+        w.resize(1400, 900)
+        self.app.processEvents()
+        view = w.camera.view
+        self.assertEqual(view.geometry(), w.centralWidget().rect())
+        center = w.stop_button.mapTo(view, w.stop_button.rect().center())
+        self.assertIs(view.childAt(center), w.stop_button)
+        tx = w.transport
+        QTest.mouseClick(w.stop_button, Qt.MouseButton.LeftButton)
+        self.assertFalse(w.drive.armed)
+        self.assertIs(w.transport, tx)
+        self.assertTrue(w.camera_fullscreen)
+        QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=QPoint(20, 20))
+        self.assertFalse(w.camera_fullscreen)

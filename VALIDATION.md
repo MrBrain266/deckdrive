@@ -1,5 +1,13 @@
 # Validation — v0.4.3
 
+## Four quality choices, full-window feed and Ping/Loss overlay
+
+131 Windows tests run: **130 passed, 0 failures, 1 POSIX permission skip**. Smoke startup/shutdown passed. New checks cover ordered quality choices and old-profile Standard/on defaults, all choices persisting and applying on the next connection attempt without changing drive/armed/output/UDP state, whole-window tap/resize/restore, the actual E-stop hit target and armed label over video, unchanged keyboard/controller stops and real page/focus stops. The existing one-second stale-frame checks still pass and their implementation was not changed.
+
+Real synthetic 1920×1080 H.264 over localhost RTSP decoded to Medium 960×540, unchanged Higher 1280×720 and 1080p 1920×1080 with display FPS and the Qt control timer running. Existing Standard integration also passes. These tests do not establish Deck performance: the user reports Higher stalls, and Medium/1080p remain explicitly hardware-unverified. Normal/fullscreen/Setup renders inspected at 1280×800; E-stop stays visible and clickable.
+
+Ping checks reject no reply, unreachable messages, summary-only output and replies from another address; matching echo replies alone supply RTT. Slow probes do not block the reader and old results expire. Actual localhost ICMP returned <1 ms; physical ESP32 ping and SteamOS ping availability remain unverified. All automated GUI tests substitute probes and never contact robot addresses. Loss remains unavailable, not zero: no confirmed path delivers the ESP32's serial-only counter, and sequenced app traffic was not introduced. That portion requires integration outside this camera-only change; no fabricated loss or probe-loss substitute is displayed.
+
 ## Standalone receiver sequence diagnostics
 
 The supplied two-motor receiver is preserved separately in `firmware/DeckDriveReceiver/DeckDriveReceiver.ino`, with sequence parsing/counters and a one-second serial report. Host C++ execution tests the actual sketch using Arduino/Wi-Fi/servo stubs: legacy and sequence inputs, range/format rejection, gaps across timeout, duplicates/reordering, uint32 wrap, serial formatting/backpressure, unchanged delay and 300/301 ms timeout with 1500 µs output. Uses optional clang++, g++ or ziglang for host tests. No ESP32 compilation, flashing or hardware timing verification; the wiring-export template and app sender are unchanged.

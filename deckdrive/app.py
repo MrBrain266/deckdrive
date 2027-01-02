@@ -10,7 +10,7 @@ from PySide6.QtGui import QKeySequence, QShortcut, QIcon, QPixmap
 from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout,
     QHBoxLayout, QLabel, QPushButton, QComboBox, QProgressBar, QTabWidget,
     QFormLayout, QDoubleSpinBox, QSpinBox, QCheckBox, QLineEdit, QInputDialog,
-    QMessageBox, QScrollArea, QAbstractSpinBox)
+    QMessageBox, QScrollArea, QAbstractSpinBox, QFrame)
 from .core import Drive, Profiles, Profile, Calibration, MINIMUM_FIELDS, encode_packet, usable_output
 from .transport import UdpTransport
 from .inputs import Joystick
@@ -53,8 +53,13 @@ class Window(QMainWindow):
         self.resize(1280, 800)
         root = QWidget()
         self.setCentralWidget(root)
-        layout = QVBoxLayout(root)
+        outer = QVBoxLayout(root)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.normal_content = QWidget()
+        outer.addWidget(self.normal_content)
+        layout = QVBoxLayout(self.normal_content)
         header = QHBoxLayout()
+        self.header_layout = header
         logo = QLabel()
         logo.setPixmap(QPixmap(logo_path).scaled(56, 56, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
         header.addWidget(logo)
@@ -84,7 +89,8 @@ class Window(QMainWindow):
             "Robot holds motor settings; Calibration helps find when they begin turning. Start in preview before driving.")
         dash.addWidget(self.drive_intro)
         self.camera = CameraPane(self.store.path.with_name("camera.json"))
-        self.camera.display_settings(self.profile.link_overlay, self.profile.camera_quality)
+        self.camera.display_settings(self.profile.link_overlay, self.profile.camera_quality,
+                                     None if self.preview_only else self.profile.host)
         self.camera.safety_requested.connect(self.camera_changed)
         self.camera.video_lost.connect(self.stop)
         self.camera.fullscreen_requested.connect(self.toggle_camera_fullscreen)
@@ -142,6 +148,7 @@ class Window(QMainWindow):
         self.state.setWordWrap(True)
         layout.addWidget(self.state)
         actions = QHBoxLayout()
+        self.actions_layout = actions
         self.arm_button = QPushButton("Arm preview")
         self.arm_button.setObjectName("arm")
         self.arm_button.clicked.connect(self.arm)
@@ -151,6 +158,12 @@ class Window(QMainWindow):
         self.stop_button.clicked.connect(lambda: self.stop("E-STOP — center sticks, then re-arm"))
         actions.addWidget(self.stop_button, 2)
         layout.addLayout(actions)
+        self.camera.view.safety_overlay = QFrame(self.camera.view)
+        self.camera.view.safety_overlay.setStyleSheet(
+            'QFrame { background: rgba(8, 15, 23, 210); border-radius: 8px; }'
+            'QFrame:hover { background: rgba(8, 15, 23, 245); }')
+        self.camera.safety_layout = QHBoxLayout(self.camera.view.safety_overlay)
+        self.camera.view.safety_overlay.hide()
         self.shortcuts = []
         for key in ("Escape", "Space"):
             shortcut = QShortcut(QKeySequence(key), self)
@@ -192,11 +205,36 @@ class Window(QMainWindow):
             self.set_camera_fullscreen(not self.camera_fullscreen)
 
     def set_camera_fullscreen(self, expanded):
-        # Resize within Drive so real page/focus changes retain their safety stops.
+        if expanded == self.camera_fullscreen:
+            return
+        # Reparent only presentation widgets; keep the same page and safety actions.
         self.camera_fullscreen = expanded
-        for widget in (self.drive_intro, self.drive_details, self.tabs.tabBar(), self.settings_message):
-            widget.setVisible(not expanded)
+        view = self.camera.view
+        if expanded:
+            view.setParent(self.centralWidget())
+            self.camera.safety_layout.addWidget(self.arm_badge)
+            self.camera.safety_layout.addWidget(self.stop_button, 1)
+            self.normal_content.hide()
+            view.setGeometry(self.centralWidget().rect())
+            view.safety_overlay.show()
+            view.show()
+            view.raise_()
+        else:
+            view.safety_overlay.hide()
+            self.header_layout.insertWidget(self.header_layout.indexOf(self.mode), self.arm_badge)
+            self.actions_layout.addWidget(self.stop_button, 2)
+            self.camera.layout().insertWidget(1, view, 1)
+            self.normal_content.show()
+            view.show()
+        self.arm_badge.show()
+        self.arm_badge.setText("CALIBRATING" if self.calibration.running else "ARMED" if self.drive.armed else "DISARMED")
+        self.stop_button.show()
         self.camera.expand_button.setText("Restore" if expanded else "Expand")
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if getattr(self, "camera_fullscreen", False):
+            self.camera.view.setGeometry(self.centralWidget().rect())
 
     def page_changed(self, _):
         if self.camera_fullscreen:
@@ -491,7 +529,8 @@ class Window(QMainWindow):
         self.drive.profile = self.profile
         # Save only these settings; pending motor edits still require their existing Apply flow.
         self.store.profiles[self.store.selected] = replace(self.store.profiles[self.store.selected], **changes)
-        self.camera.display_settings(self.profile.link_overlay, self.profile.camera_quality)
+        self.camera.display_settings(self.profile.link_overlay, self.profile.camera_quality,
+                                     None if self.preview_only else self.profile.host)
         self.persist()
 
     def apply_settings(self):
@@ -499,6 +538,8 @@ class Window(QMainWindow):
         self.stop("Settings applied — center sticks and re-arm")
         try:
             self.profile = self.read_fields()
+            self.camera.display_settings(self.profile.link_overlay, self.profile.camera_quality,
+                                         None if self.preview_only else self.profile.host)
             self.drive = Drive(self.profile)
             self.update_motor_names()
             self.cal_value.blockSignals(True)
@@ -521,7 +562,8 @@ class Window(QMainWindow):
         self.camera_quality.setCurrentIndex(self.camera_quality.findData(self.profile.camera_quality))
         for widget in (self.link_overlay, self.camera_quality):
             widget.blockSignals(False)
-        self.camera.display_settings(self.profile.link_overlay, self.profile.camera_quality)
+        self.camera.display_settings(self.profile.link_overlay, self.profile.camera_quality,
+                                     None if self.preview_only else self.profile.host)
         for key, widget in self.fields.items():
             value = getattr(self.profile, key)
             widget.blockSignals(True)

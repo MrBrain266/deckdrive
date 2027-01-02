@@ -30,7 +30,7 @@ class Profile:
     camera_quality: str = "standard"
 
     def validate(self):
-        if type(self.link_overlay) is not bool or self.camera_quality not in ("standard", "higher"):
+        if type(self.link_overlay) is not bool or self.camera_quality not in ("standard", "medium", "higher", "1080p"):
             raise ValueError("Invalid camera display settings")
         for label in (self.left_label, self.right_label):
             if not isinstance(label, str) or not label.strip() or len(label) > 28 or any(ord(c) < 32 for c in label):

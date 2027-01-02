@@ -9,7 +9,8 @@ from urllib.parse import quote
 
 WIDTH, HEIGHT = 640, 360
 FRAME_BYTES = WIDTH * HEIGHT * 3
-QUALITY = {"standard": (640, 360, 15), "higher": (1280, 720, 30)}
+QUALITY = {"standard": (640, 360, 15), "medium": (960, 540, 20),
+           "higher": (1280, 720, 30), "1080p": (1920, 1080, 30)}
 OPENING, STREAMING, FAILED, MISSING_BACKEND, ENDED = range(5)
 
 
@@ -24,7 +25,7 @@ class CameraConfig:
 
     def validate(self):
         if self.quality not in QUALITY:
-            raise ValueError("Choose Standard or Higher video quality.")
+            raise ValueError("Choose a supported video quality.")
         # Accept only an address, never a URL, file path or embedded credentials.
         host = self.host.strip()
         try:
