@@ -100,7 +100,7 @@ The normal camera panel labels the actual decoded dimensions and draws the image
 
 | Choice | Decoded display size and update limit | RTSP source |
 |---|---|---|
-| Standard (default) | 1280×720, up to 15 fps | stream2 |
+| Standard (default) | 1280×720, up to 30 fps | stream2 |
 | Medium — unverified on hardware | 960×540, up to 20 fps | stream1 |
 | Higher (unchanged; user reports Deck stalls) | 1280×720, up to 30 fps | stream1 |
 | 1080p 30 fps — unverified on hardware | 1920×1080, up to 30 fps | stream1 |

@@ -57,7 +57,7 @@ class DisplayTests(unittest.TestCase):
         self.assertEqual(w.camera_quality.currentData(), "standard")
         self.assertEqual([w.camera_quality.itemData(i) for i in range(w.camera_quality.count())],
                          ["standard", "medium", "higher", "1080p"])
-        self.assertEqual(QUALITY, {"standard": (1280, 720, 15), "medium": (960, 540, 20),
+        self.assertEqual(QUALITY, {"standard": (1280, 720, 30), "medium": (960, 540, 20),
                                    "higher": (1280, 720, 30), "1080p": (1920, 1080, 30)})
         for key in ("medium", "1080p"):
             self.assertIn("unverified on hardware", w.camera_quality.itemText(w.camera_quality.findData(key)))

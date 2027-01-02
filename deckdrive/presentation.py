@@ -288,7 +288,7 @@ def build_settings(w):
     w.link_overlay.toggled.connect(w.camera_display_edited)
     camera_box.addWidget(w.link_overlay)
     w.camera_quality = QComboBox()
-    w.camera_quality.addItem('Standard • 1280×720 • up to 15 updates/s', 'standard')
+    w.camera_quality.addItem('Standard • 1280×720 • up to 30 updates/s', 'standard')
     w.camera_quality.addItem('Medium • 960×540 • 20 fps • unverified on hardware', 'medium')
     w.camera_quality.addItem('Higher • 1280×720 • up to 30 updates/s', 'higher')
     w.camera_quality.addItem('1080p 30 fps • unverified on hardware', '1080p')

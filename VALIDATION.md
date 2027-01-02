@@ -1,5 +1,9 @@
 # Validation — v0.4.3
 
+## Standard at 30 updates/s
+
+User-requested follow-up: Standard remains stream2 at 1280×720, with its cap increased from 15 to 30 updates/s. Matching Setup label and preset assertion updated. **131 passed, 0 failures, 1 POSIX permission skip** (132 tests run). Other quality presets, fullscreen/safety overlay, motor/UDP/arming/stops and stale threshold are unchanged. Actual 30 fps display performance remains unverified on the Deck.
+
 ## Standard at native stream2 resolution
 
 132 Windows tests run: **131 passed, 0 failures, 1 POSIX permission skip**. Standard now targets 1280×720 on stream2 with its existing 15 updates/s cap. Updated existing preset/bounded-mailbox assertions and the real localhost H.264 test to use a 1280×720/30 fps source and verify 1280×720 output. Existing all-quality display/fullscreen/safety-overlay, motor/arming/UDP isolation and stale-video tests pass. Other quality presets and control/display logic are unchanged. New Standard preset performance on the Deck is not yet verified.
