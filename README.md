@@ -62,6 +62,24 @@ Tap the camera image (or choose **Expand**) to fill the entire app content area 
 
 Opening camera setup, manually connecting or disconnecting disarms and disables live motor UDP. Camera loss disarms and cancels calibration but retains already-enabled UDP, sending neutral at 20 Hz. A missing decoded frame for over one second clears the old image; each connection attempt allows up to eight seconds for its first frame. Failed attempts wait three seconds before retrying without blocking controls; status remains reconnecting until fresh video arrives. Disconnect or closing the app cancels retries and clears the active session account from memory; saved login files remain until Forget. Arming/calibration is blocked while an active camera session lacks fresh video. Recovery never arms automatically: deliberately center the sticks and re-arm. The existing stale-video threshold and all other stop paths are unchanged. Retry behavior remains hardware-unverified. A fresh decoded frame does **not** measure capture-to-display delay or certify safe remote operation.
 
+### Measure the camera streams on the Deck
+
+Save the camera address and local Camera Account through DeckDrive's camera setup first. Connect the Deck to the camera's network, then close DeckDrive.
+
+In Desktop Mode, open your DeckDrive checkout in Dolphin and choose **Open Terminal Here**. Run these commands from that folder (the one containing `deckdrive` and `.venv`):
+
+```bash
+git pull --ff-only
+.venv/bin/python tools/probe_camera.py
+echo $?
+```
+
+Use the existing `.venv/bin/python`, not the system Python. For a ZIP installation, copy the new `tools` folder from the downloaded repository into your existing app folder and skip `git pull`.
+
+The probe reads the saved camera address and login from the default DeckDrive config directory at runtime. It never prints them or stores them in the repository. It prints JSON for `stream1` and `stream2`: source `width`, `height`, `frame_rate`, `codec`, `bitrate_bps_estimate`, `audio_exists`, and `audio_tracks` containing each audio codec, sample rate in Hz and channel count. The video bitrate estimate is in bits per second over about five seconds of source packets per stream; it excludes network overhead. These are source measurements before the app resizes frames.
+
+Unavailable values are `null`. A stream without audio reports `false` and an empty audio-track list. The final `echo $?` prints `0` when both probes complete, or `1` if configuration or a measurement is unavailable. Unreachable cameras exit without printing connection details. The probe does not start DeckDrive or send motor commands.
+
 ### Camera pan/tilt — unverified on hardware
 
 Install the updated requirements, including **onvif-python 0.4.7 (MIT)**, whose license is separate from other dependencies. Camera control uses ONVIF on port 2020 and the saved local Camera Account. Authentication, capabilities and movements on the actual C207 remain unverified.
