@@ -28,6 +28,7 @@ class VideoView(QWidget):
         self.link_overlay = True
         self.link_text = "Ping: unavailable\nLoss: unavailable"
         self.frame_text = ""
+        self.fit_to_view = False
         self.safety_overlay = None
         self.setToolTip("Tap video to expand or restore the camera view")
         self.setAccessibleName("Camera video; tap to expand or restore")
@@ -59,7 +60,9 @@ class VideoView(QWidget):
         painter = QPainter(self)
         painter.fillRect(self.rect(), "#080f17")
         if not self.image.isNull():
-            size = self.image.size().scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio)
+            size = self.image.size()
+            if self.fit_to_view:
+                size = size.scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio)
             target = self.rect()
             target.setSize(size)
             target.moveCenter(self.rect().center())
@@ -394,9 +397,9 @@ class CameraPane(QFrame):
             if now - self.fps_started >= 1:
                 self.display_fps = self.fps_frames / (now - self.fps_started)
                 self.fps_started, self.fps_frames = now, 0
-            self.status.setText(f"CAMERA • {width}×{height} • {self.display_fps:.1f} display fps\n"
+            self.status.setText(f"CAMERA • decoded {width}×{height} • {self.display_fps:.1f} display fps\n"
                                 "delay unmeasured • unverified on hardware")
-            self.view.frame_text = f"{width}×{height} • {self.display_fps:.1f} fps • unverified on hardware"
+            self.view.frame_text = f"Decoded {width}×{height} • {self.display_fps:.1f} fps • unverified on hardware"
         elif self.last_frame is None and now - self.started > 8.0:
             self.fail("No video received. Check the local network, address and Camera Account.")
 

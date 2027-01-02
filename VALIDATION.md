@@ -1,5 +1,9 @@
 # Validation — v0.4.3
 
+## Native-size normal camera display
+
+132 Windows tests run: **131 passed, 0 failures, 1 POSIX permission skip**. Added one test with four quality subcases: actual mailbox frames show their decoded dimensions in the panel, the normal painter destination matches decoded size even when the viewport is smaller, fullscreen fits the frame to the window, and restoring returns to decoded-size drawing. Existing fullscreen safety/state tests pass. Normal and fullscreen layouts inspected at 1280×800. The normal panel center-crops rather than shrinking; fullscreen retains the armed/E-stop overlay. Decode settings, quality choices, motor/UDP/arming/stops and the one-second stale threshold are unchanged. Physical Deck display remains unverified.
+
 ## Four quality choices, full-window feed and Ping/Loss overlay
 
 131 Windows tests run: **130 passed, 0 failures, 1 POSIX permission skip**. Smoke startup/shutdown passed. New checks cover ordered quality choices and old-profile Standard/on defaults, all choices persisting and applying on the next connection attempt without changing drive/armed/output/UDP state, whole-window tap/resize/restore, the actual E-stop hit target and armed label over video, unchanged keyboard/controller stops and real page/focus stops. The existing one-second stale-frame checks still pass and their implementation was not changed.

@@ -78,6 +78,8 @@ Install the updated requirements, including **onvif-python 0.4.7 (MIT)**, whose 
 
 The four choices, from lowest to highest, are:
 
+The normal camera panel labels the actual decoded dimensions and draws the image at that size without scaling. If the panel is smaller, the centered image is cropped at the panel edges. Fullscreen still scales the complete image to fit the window and keeps the armed indicator/E-stop overlay on top. This changes presentation only, not decoder sizes, frame rates or quality selection.
+
 | Choice | Decoded display size and update limit | RTSP source |
 |---|---|---|
 | Standard (default) | 640×360, up to 15 fps | stream2 |

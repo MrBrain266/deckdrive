@@ -5,6 +5,7 @@ import time
 import unittest
 from dataclasses import replace
 from unittest.mock import patch
+from PySide6.QtCore import Qt
 
 from deckdrive.camera_backend import CameraConfig, FrameMailbox, QUALITY
 from deckdrive.core import Profile, Profiles
@@ -16,6 +17,37 @@ class DisplayTests(unittest.TestCase):
     setUpClass = classmethod(test_gui.GuiTests.setUpClass.__func__)
     setUp = test_gui.GuiTests.setUp
     tearDown = test_gui.GuiTests.tearDown
+
+    def test_displayed_size_matches_decoded_size_for_every_quality_except_fullscreen(self):
+        w = self.window
+        pane = w.camera
+        pane.timer.stop()
+        pane.session_factory = FakeSession
+        for quality, (width, height, _) in QUALITY.items():
+            with self.subTest(quality=quality):
+                pane.display_settings(True, quality)
+                pane.connect_camera(CameraConfig("127.0.0.1", "test", "test"))
+                pane.session.mailbox = FrameMailbox(mp.get_context("spawn"), quality)
+                pane.session.mailbox.publish(bytes(width * height * 3), width, height, time.monotonic())
+                pane.poll()
+                pane.view.resize(320, 180)
+                self.assertEqual(pane.view.image.size().toTuple(), (width, height))
+                self.assertIn(f"decoded {width}×{height}", pane.status.text())
+                self.assertIn(f"Decoded {width}×{height}", pane.view.frame_text)
+                with patch("deckdrive.camera.QPainter") as painter:
+                    pane.view.paintEvent(None)
+                    target, image = painter.return_value.drawImage.call_args.args
+                    self.assertEqual(target.size(), image.size())
+                    self.assertGreater(target.width(), pane.view.width())
+                    w.set_camera_fullscreen(True)
+                    pane.view.paintEvent(None)
+                    target, image = painter.return_value.drawImage.call_args.args
+                    self.assertEqual(target.size(), image.size().scaled(
+                        pane.view.size(), Qt.AspectRatioMode.KeepAspectRatio))
+                    w.set_camera_fullscreen(False)
+                    pane.view.paintEvent(None)
+                    target, image = painter.return_value.drawImage.call_args.args
+                    self.assertEqual(target.size(), image.size())
 
     def test_defaults_old_profiles_and_invalid_settings(self):
         w = self.window

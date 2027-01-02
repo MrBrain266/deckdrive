@@ -210,6 +210,8 @@ class Window(QMainWindow):
         # Reparent only presentation widgets; keep the same page and safety actions.
         self.camera_fullscreen = expanded
         view = self.camera.view
+        view.fit_to_view = expanded
+        view.update()
         if expanded:
             view.setParent(self.centralWidget())
             self.camera.safety_layout.addWidget(self.arm_badge)
